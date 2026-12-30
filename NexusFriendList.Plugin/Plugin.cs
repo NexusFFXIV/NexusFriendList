@@ -35,6 +35,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private readonly FriendListSnapshotService snapshot;
     private readonly FriendListSettings settings;
     private AtkComponentNode* hiddenListNode;
+    private bool nativeContextPassthrough;
 
     public Plugin()
     {
@@ -103,19 +104,35 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (listNode == null || listNode->Component == null)
             return;
 
-        // Keep the native node visible and hit-testable. Our ImGui table is
-        // drawn over it, while the native node still receives right-clicks
-        // and opens the standard Friend List context menu.
         hiddenListNode = listNode;
 
         var position = new Vector2(listNode->ScreenX, listNode->ScreenY - 30);
         var size = new Vector2(Math.Max(listNode->Width, (ushort)560), Math.Max(listNode->Height, (ushort)320) + 30);
+
+        // The native list owns the context menu. Briefly reveal it while the
+        // right mouse button is held over our replacement list, then resume
+        // the overlay once the native menu has been opened.
+        var mouse = ImGui.GetMousePos();
+        var overOverlay = mouse.X >= position.X && mouse.X <= position.X + size.X &&
+                          mouse.Y >= position.Y && mouse.Y <= position.Y + size.Y;
+        var rightDown = ImGui.IsMouseDown(ImGuiMouseButton.Right) && overOverlay;
+        if (rightDown || nativeContextPassthrough)
+        {
+            hiddenListNode->NodeFlags |= NodeFlags.Visible;
+            if (rightDown)
+                nativeContextPassthrough = true;
+            else
+                nativeContextPassthrough = false;
+            return;
+        }
+
+        hiddenListNode->NodeFlags &= ~NodeFlags.Visible;
         var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
 
         ImGui.SetNextWindowPos(position, ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
         var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus;
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.12f, 0.13f, 0.14f, 0.92f));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.12f, 0.13f, 0.14f, 1f));
         ImGui.PushStyleColor(ImGuiCol.TableRowBg, new Vector4(0.14f, 0.15f, 0.16f, 1f));
         ImGui.PushStyleColor(ImGuiCol.TableRowBgAlt, new Vector4(0.19f, 0.20f, 0.21f, 1f));
         ImGui.Begin("##NexusFriendListCustomList", flags);
