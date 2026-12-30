@@ -24,6 +24,7 @@ public sealed class Plugin : IDalamudPlugin
     private bool showDiagnostics;
     private int friendListSetupCount;
     private readonly FriendListSnapshotService snapshot;
+    private readonly FriendListSettings settings;
 
     public Plugin()
     {
@@ -31,6 +32,9 @@ public sealed class Plugin : IDalamudPlugin
         AddonLifecycle.RegisterListener(AddonEvent.PostDraw, "FriendList", OnFriendListPostDraw);
         AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, "FriendList", OnFriendListPreFinalize);
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfig;
+        settings = PluginInterface.GetPluginConfig() as FriendListSettings ?? new FriendListSettings();
+        enabled = settings.OverlayEnabled;
+        showDiagnostics = settings.DiagnosticsEnabled;
         snapshot = new FriendListSnapshotService(Log);
         Log.Information("NexusFriendList loaded. Native Friend List overlay registered.");
     }
@@ -41,6 +45,9 @@ public sealed class Plugin : IDalamudPlugin
         AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, "FriendList", OnFriendListPostSetup);
         AddonLifecycle.UnregisterListener(AddonEvent.PostDraw, "FriendList", OnFriendListPostDraw);
         AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, "FriendList", OnFriendListPreFinalize);
+        settings.OverlayEnabled = enabled;
+        settings.DiagnosticsEnabled = showDiagnostics;
+        PluginInterface.SavePluginConfig(settings);
     }
 
     private void OnFriendListPostSetup(AddonEvent type, AddonArgs args)
@@ -67,7 +74,10 @@ public sealed class Plugin : IDalamudPlugin
         if (showDiagnostics)
         {
             if (snapshot.TryRefresh())
-                Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}; Entries={EntryCount}", friendListSetupCount, snapshot.Entries.Count);
+            {
+                var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
+                Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}; Entries={EntryCount}; Ordered={OrderedCount}", friendListSetupCount, snapshot.Entries.Count, ordered.Length);
+            }
         }
     }
 
