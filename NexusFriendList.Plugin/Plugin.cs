@@ -109,20 +109,24 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.SetNextWindowPos(position, ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
         var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus;
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.08f, 0.09f, 0.1f, 0.96f));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.12f, 0.13f, 0.14f, 0.92f));
+        ImGui.PushStyleColor(ImGuiCol.TableRowBg, new Vector4(0.14f, 0.15f, 0.16f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.TableRowBgAlt, new Vector4(0.19f, 0.20f, 0.21f, 1f));
         ImGui.Begin("##NexusFriendListCustomList", flags);
+        if (ImGui.BeginTable("##NexusFriendListHeader", 5, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
+        {
+            SetupFriendListColumns();
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.82f, 0.78f, 0.68f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.TableHeaderBg, new Vector4(0.24f, 0.25f, 0.26f, 1f));
+            ImGui.TableHeadersRow();
+            ImGui.PopStyleColor(2);
+            ImGui.EndTable();
+        }
+
         ImGui.BeginChild("##NexusFriendListRows", new Vector2(-1, -1), false, ImGuiWindowFlags.NoBackground);
         if (ImGui.BeginTable("##NexusFriendListTable", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
         {
-            ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch, 2.6f);
-            ImGui.TableSetupColumn("Klasse", ImGuiTableColumnFlags.WidthFixed, 64f);
-            ImGui.TableSetupColumn("Ort", ImGuiTableColumnFlags.WidthFixed, 78f);
-            ImGui.TableSetupColumn("FG", ImGuiTableColumnFlags.WidthFixed, 64f);
-            ImGui.TableSetupColumn("Sprache", ImGuiTableColumnFlags.WidthFixed, 86f);
-            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.72f, 0.68f, 0.58f, 1f));
-            ImGui.PushStyleColor(ImGuiCol.TableHeaderBg, new Vector4(0.16f, 0.17f, 0.18f, 1f));
-            ImGui.TableHeadersRow();
-            ImGui.PopStyleColor(2);
+            SetupFriendListColumns();
 
             string? currentGroup = null;
             foreach (var entry in ordered)
@@ -178,7 +182,16 @@ public sealed unsafe class Plugin : IDalamudPlugin
         }
         ImGui.EndChild();
         ImGui.End();
-        ImGui.PopStyleColor();
+        ImGui.PopStyleColor(3);
+    }
+
+    private static void SetupFriendListColumns()
+    {
+        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch, 2.6f);
+        ImGui.TableSetupColumn("Klasse", ImGuiTableColumnFlags.WidthFixed, 64f);
+        ImGui.TableSetupColumn("Ort", ImGuiTableColumnFlags.WidthFixed, 78f);
+        ImGui.TableSetupColumn("FG", ImGuiTableColumnFlags.WidthFixed, 64f);
+        ImGui.TableSetupColumn("Sprache", ImGuiTableColumnFlags.WidthFixed, 86f);
     }
 
     private void RestoreNativeList()
