@@ -37,7 +37,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private readonly FriendListSnapshotService snapshot;
     private readonly FriendListSettings settings;
     private AtkComponentNode* hiddenListNode;
-    private bool nativeOverlapSuppressed;
     private ushort friendListAddonId;
 
     public Plugin()
@@ -117,9 +116,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         hiddenListNode->NodeFlags &= ~NodeFlags.Visible;
         var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
 
-        nativeOverlapSuppressed = false;
         var hasNativeClip = TryGetNativeOverlapClip(position, size, out var nativeClipMin, out var nativeClipMax);
-        if (nativeOverlapSuppressed)
+        if (hiddenListNode == null)
             return;
         if (hasNativeClip)
             ImGui.PushClipRect(nativeClipMin, nativeClipMax, true);
@@ -253,16 +251,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (bestArea <= 0f)
             return false;
 
-        // A popup covering the middle cannot be represented by one ImGui
-        // clip rectangle, so suspend the entire overlay for that frame.
-        if (bestMin.X > overlayPosition.X + 1f && bestMax.X < overlayMax.X - 1f &&
-            bestMin.Y > overlayPosition.Y + 1f && bestMax.Y < overlayMax.Y - 1f)
-        {
-            nativeOverlapSuppressed = true;
-            RestoreNativeList();
-            return false;
-        }
-
         // For edge overlap, retain the larger unobstructed rectangle.
         var leftArea = Math.Max(0f, bestMin.X - overlayPosition.X) * overlaySize.Y;
         var rightArea = Math.Max(0f, overlayMax.X - bestMax.X) * overlaySize.Y;
@@ -270,7 +258,10 @@ public sealed unsafe class Plugin : IDalamudPlugin
         var bottomArea = overlaySize.X * Math.Max(0f, overlayMax.Y - bestMax.Y);
         var maxArea = Math.Max(Math.Max(leftArea, rightArea), Math.Max(topArea, bottomArea));
         if (maxArea <= 0f)
+        {
+            RestoreNativeList();
             return false;
+        }
 
         if (maxArea == leftArea)
             clipMax = new Vector2(bestMin.X, overlayMax.Y);
@@ -417,12 +408,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private void DrawUi()
     {
         if (enabled)
-        {
-            if (IsNativeContextMenuVisible())
-                RestoreNativeList();
-            else
-                DrawFriendListOverlay();
-        }
+            DrawFriendListOverlay();
         else
             RestoreNativeList();
 
@@ -461,12 +447,4 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.End();
     }
 
-    private bool IsNativeContextMenuVisible()
-    {
-        var contextMenu = GameGui.GetAddonByName("ContextMenu");
-        if (contextMenu == null || contextMenu.Address == nint.Zero)
-            return false;
-
-        return ((AtkUnitBase*)contextMenu.Address)->IsVisible;
-    }
 }
