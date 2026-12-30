@@ -19,6 +19,12 @@ public sealed class FriendListSettings : IPluginConfiguration
     public HashSet<ulong> Favorites { get; set; } = new();
     public Dictionary<ulong, string> Groups { get; set; } = new();
     public HashSet<string> GroupNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public float NameColumnWidth { get; set; } = 320f;
+    public float JobColumnWidth { get; set; } = 64f;
+    public float LocationColumnWidth { get; set; } = 78f;
+    public float FreeCompanyColumnWidth { get; set; } = 64f;
+    public float GrandCompanyColumnWidth { get; set; } = 42f;
+    public float LanguageColumnWidth { get; set; } = 86f;
 
     public void NormalizeGroups()
     {

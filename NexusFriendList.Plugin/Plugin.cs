@@ -135,25 +135,24 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         ImGui.SetNextWindowPos(position, ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
-        var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus;
+        var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus;
         ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.12f, 0.13f, 0.14f, 1f));
         ImGui.PushStyleColor(ImGuiCol.TableRowBg, new Vector4(0.14f, 0.15f, 0.16f, 1f));
         ImGui.PushStyleColor(ImGuiCol.TableRowBgAlt, new Vector4(0.19f, 0.20f, 0.21f, 1f));
         ImGui.Begin("##NexusFriendListCustomList", flags);
-        if (ImGui.BeginTable("##NexusFriendListHeader", 6, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
+        ImGui.BeginChild("##NexusFriendListRows", new Vector2(-1, -1), false, ImGuiWindowFlags.NoBackground);
+        if (ImGui.BeginTable("##NexusFriendListTable", 6,
+                ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV |
+                ImGuiTableFlags.Resizable | ImGuiTableFlags.Reorderable |
+                ImGuiTableFlags.Hideable | ImGuiTableFlags.ScrollY |
+                ImGuiTableFlags.SizingFixedFit))
         {
             SetupFriendListColumns();
+            ImGui.TableSetupScrollFreeze(0, 1);
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.82f, 0.78f, 0.68f, 1f));
             ImGui.PushStyleColor(ImGuiCol.TableHeaderBg, new Vector4(0.24f, 0.25f, 0.26f, 1f));
             ImGui.TableHeadersRow();
             ImGui.PopStyleColor(2);
-            ImGui.EndTable();
-        }
-
-        ImGui.BeginChild("##NexusFriendListRows", new Vector2(-1, -1), false, ImGuiWindowFlags.NoBackground);
-        if (ImGui.BeginTable("##NexusFriendListTable", 6, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
-        {
-            SetupFriendListColumns();
 
             string? currentGroup = null;
             foreach (var entry in ordered)
@@ -405,17 +404,17 @@ public sealed unsafe class Plugin : IDalamudPlugin
         return clipMax.X > clipMin.X && clipMax.Y > clipMin.Y;
     }
 
-    private static void SetupFriendListColumns()
+    private void SetupFriendListColumns()
     {
         // Fixed widths are shared by the header and scrollable body. This
         // avoids the scrollbar changing the stretch calculation only in the
         // body table and shifting the column separators.
-        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthFixed, 320f);
-        ImGui.TableSetupColumn("Klasse", ImGuiTableColumnFlags.WidthFixed, 64f);
-        ImGui.TableSetupColumn("Ort", ImGuiTableColumnFlags.WidthFixed, 78f);
-        ImGui.TableSetupColumn("FG", ImGuiTableColumnFlags.WidthFixed, 64f);
-        ImGui.TableSetupColumn("GC", ImGuiTableColumnFlags.WidthFixed, 42f);
-        ImGui.TableSetupColumn("Sprache", ImGuiTableColumnFlags.WidthFixed, 86f);
+        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthFixed, settings.NameColumnWidth);
+        ImGui.TableSetupColumn("Klasse", ImGuiTableColumnFlags.WidthFixed, settings.JobColumnWidth);
+        ImGui.TableSetupColumn("Ort", ImGuiTableColumnFlags.WidthFixed, settings.LocationColumnWidth);
+        ImGui.TableSetupColumn("FG", ImGuiTableColumnFlags.WidthFixed, settings.FreeCompanyColumnWidth);
+        ImGui.TableSetupColumn("GC", ImGuiTableColumnFlags.WidthFixed, settings.GrandCompanyColumnWidth);
+        ImGui.TableSetupColumn("Sprache", ImGuiTableColumnFlags.WidthFixed, settings.LanguageColumnWidth);
     }
 
     private static void DrawJob(byte jobId)
