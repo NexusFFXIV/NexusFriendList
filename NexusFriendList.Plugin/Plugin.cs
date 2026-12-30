@@ -89,23 +89,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (!addon->IsVisible || !snapshot.TryRefresh())
             return;
 
-        var position = new Vector2(addon->X + 16, addon->Y + 16);
-        if (addon->RootNode != null)
-            position = new Vector2(addon->RootNode->ScreenX + 16, addon->RootNode->ScreenY + 16);
-
-        var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
-        ImGui.SetNextWindowPos(position, ImGuiCond.Always);
-        ImGui.SetNextWindowSize(new Vector2(0, 0), ImGuiCond.Always);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 6));
-        ImGui.Begin("##NexusFriendListOverlay", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoBringToFrontOnFocus);
-        ImGui.TextColored(new Vector4(0.98f, 0.82f, 0.35f, 1f), "NexusFriendList");
-        ImGui.SameLine();
-        ImGui.TextDisabled($"{ordered.Length} friends");
-        ImGui.SameLine();
-        ImGui.TextDisabled($"{settings.Favorites.Count} favorites");
-        ImGui.End();
-        ImGui.PopStyleVar();
-
         DrawFavoriteMarkers(friendList.Address);
     }
 
@@ -144,11 +127,15 @@ public sealed unsafe class Plugin : IDalamudPlugin
             ImGui.SetNextWindowSize(new Vector2(24, 24), ImGuiCond.Always);
             var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoNav;
             ImGui.Begin($"##NexusFriendListFavoriteMarker{entry->ContentId}", flags);
+            ImGui.PushStyleColor(ImGuiCol.Text, favorite ? new Vector4(1f, 0.82f, 0.2f, 1f) : new Vector4(0.95f, 0.95f, 0.95f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0f, 0f, 0f, 0.15f));
             if (ImGui.SmallButton(favorite ? "★" : "☆"))
             {
                 settings.ToggleFavorite(entry->ContentId);
                 PluginInterface.SavePluginConfig(settings);
             }
+
+            ImGui.PopStyleColor(2);
 
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(favorite ? "Remove from favorites" : "Pin as favorite");
