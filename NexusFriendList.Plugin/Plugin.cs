@@ -231,7 +231,15 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 ImGui.TableNextColumn();
                 var companyCellMin = ImGui.GetCursorScreenPos();
                 DrawGrandCompany(entry.GrandCompany);
-                DrawCellTooltip(companyCellMin, GetGrandCompanyName(entry.GrandCompany));
+                if (!string.IsNullOrWhiteSpace(entry.FreeCompanyTag))
+                {
+                    ImGui.SameLine(0, 3);
+                    ImGui.TextDisabled($"<{entry.FreeCompanyTag}>");
+                }
+                var companyTooltip = string.IsNullOrWhiteSpace(entry.FreeCompanyTag)
+                    ? GetGrandCompanyName(entry.GrandCompany)
+                    : $"Freie Gesellschaft: <{entry.FreeCompanyTag}>\nStaatliche Gesellschaft: {GetGrandCompanyName(entry.GrandCompany)}";
+                DrawCellTooltip(companyCellMin, companyTooltip);
                 ImGui.TableNextColumn();
                 var languageCellMin = ImGui.GetCursorScreenPos();
                 DrawLanguages(entry.Languages);

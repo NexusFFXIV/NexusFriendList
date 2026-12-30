@@ -22,6 +22,7 @@ public sealed record FriendListEntry(
     ulong AccountId,
     ushort CurrentWorld,
     ushort HomeWorld,
+    string FreeCompanyTag,
     byte GrandCompany,
     byte Job,
     ushort Location,

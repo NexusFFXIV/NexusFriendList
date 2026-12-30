@@ -58,6 +58,7 @@ public sealed unsafe class FriendListSnapshotService
                     character->AccountId,
                     character->CurrentWorld,
                     character->HomeWorld,
+                    ReadFreeCompanyTag(character),
                     (byte)character->GrandCompany,
                     character->Job,
                     character->Location,
@@ -87,5 +88,11 @@ public sealed unsafe class FriendListSnapshotService
     {
         var value = Marshal.PtrToStringUTF8((nint)character + 0x32, 32)?.TrimEnd('\0', ' ');
         return string.IsNullOrWhiteSpace(value) ? $"#{character->ContentId:X}" : value;
+    }
+
+    private static string ReadFreeCompanyTag(InfoProxyCommonList.CharacterData* character)
+    {
+        var value = Marshal.PtrToStringUTF8((nint)character + 0x52, 6)?.TrimEnd('\0', ' ');
+        return value ?? string.Empty;
     }
 }
