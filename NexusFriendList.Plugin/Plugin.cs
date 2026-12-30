@@ -102,13 +102,14 @@ public sealed unsafe class Plugin : IDalamudPlugin
         hiddenListNode = listNode;
         hiddenListNode->NodeFlags &= ~NodeFlags.Visible;
 
-        var position = new Vector2(listNode->ScreenX, listNode->ScreenY);
-        var size = new Vector2(Math.Max(listNode->Width, (ushort)560), Math.Max(listNode->Height, (ushort)320));
+        var position = new Vector2(listNode->ScreenX, listNode->ScreenY - 30);
+        var size = new Vector2(Math.Max(listNode->Width, (ushort)560), Math.Max(listNode->Height, (ushort)320) + 30);
         var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
 
         ImGui.SetNextWindowPos(position, ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
-        var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoBackground;
+        var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus;
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.08f, 0.09f, 0.1f, 0.96f));
         ImGui.Begin("##NexusFriendListCustomList", flags);
         ImGui.BeginChild("##NexusFriendListRows", new Vector2(-1, -1), false, ImGuiWindowFlags.NoBackground);
         if (ImGui.BeginTable("##NexusFriendListTable", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
@@ -118,7 +119,10 @@ public sealed unsafe class Plugin : IDalamudPlugin
             ImGui.TableSetupColumn("Ort", ImGuiTableColumnFlags.WidthFixed, 78f);
             ImGui.TableSetupColumn("FG", ImGuiTableColumnFlags.WidthFixed, 64f);
             ImGui.TableSetupColumn("Sprache", ImGuiTableColumnFlags.WidthFixed, 86f);
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.72f, 0.68f, 0.58f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.TableHeaderBg, new Vector4(0.16f, 0.17f, 0.18f, 1f));
             ImGui.TableHeadersRow();
+            ImGui.PopStyleColor(2);
 
             string? currentGroup = null;
             foreach (var entry in ordered)
@@ -152,7 +156,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 ImGui.SameLine();
                 var relationship = entry.Relationship switch
                 {
-                    FriendRelationshipState.Confirmed => "🤝",
+                    FriendRelationshipState.Confirmed => "↔",
                     FriendRelationshipState.PendingApproval => "…",
                     _ => "?",
                 };
@@ -174,6 +178,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         }
         ImGui.EndChild();
         ImGui.End();
+        ImGui.PopStyleColor();
     }
 
     private void RestoreNativeList()
