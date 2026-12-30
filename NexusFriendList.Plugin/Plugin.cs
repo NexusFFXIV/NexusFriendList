@@ -283,8 +283,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 }
             }
 
-            if (unit->DepthLayer < friendLayer ||
-                unit->DepthLayer == friendLayer && candidateOrder <= friendOrder)
+            // Native windows can share a depth layer with FriendList. The
+            // inventory is one such window, so only lower layers are ignored.
+            if (unit->DepthLayer < friendLayer)
                 continue;
 
             var root = unit->RootNode;
