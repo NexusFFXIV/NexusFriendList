@@ -1,0 +1,12 @@
+﻿<Project>
+
+  <PropertyGroup>
+    <Authors>nxships</Authors>
+    <Copyright>Copyright (c) nxships</Copyright>
+    <RepositoryUrl>https://github.com/NexusFFXIV/NexusFriendList</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+</Project>

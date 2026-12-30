@@ -1,0 +1,20 @@
+name: Dependabot auto-merge
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.user.login == 'dependabot[bot]' &&
+       !github.event.pull_request.draft)
+    uses: NexusFFXIV/.github/.github/workflows/dependabot-automerge.yml@main
+    secrets: inherit
