@@ -111,8 +111,20 @@ public sealed unsafe class Plugin : IDalamudPlugin
         var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoBackground;
         ImGui.Begin("##NexusFriendListCustomList", flags);
         ImGui.BeginChild("##NexusFriendListRows", new Vector2(-1, -1), false, ImGuiWindowFlags.NoBackground);
+        string? currentGroup = null;
         foreach (var entry in ordered)
         {
+            var group = settings.Groups.TryGetValue(entry.ContentId, out var configuredGroup) && !string.IsNullOrWhiteSpace(configuredGroup)
+                ? configuredGroup
+                : "Ungrouped";
+            if (!string.Equals(currentGroup, group, StringComparison.Ordinal))
+            {
+                if (currentGroup is not null)
+                    ImGui.Spacing();
+                ImGui.TextDisabled($"— {group} —");
+                currentGroup = group;
+            }
+
             var favorite = settings.Favorites.Contains(entry.ContentId);
             var online = entry.OnlineStatus.HasFlag(InfoProxyCommonList.CharacterData.OnlineStatus.Online);
             ImGui.PushID((int)(entry.ContentId & 0x7fffffff));
@@ -123,9 +135,26 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 PluginInterface.SavePluginConfig(settings);
             }
             ImGui.SameLine();
+            var relationship = entry.Relationship switch
+            {
+                FriendRelationshipState.Confirmed => "🤝",
+                FriendRelationshipState.PendingApproval => "…",
+                _ => "?",
+            };
+            ImGui.TextDisabled(relationship);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip($"Relationship: {entry.Relationship}");
+            ImGui.SameLine();
             ImGui.Text(entry.Name);
             ImGui.SameLine(260);
             ImGui.TextDisabled($"{entry.CurrentWorld}");
+            if (entry.LocalBlock != LocalBlockState.None)
+            {
+                ImGui.SameLine();
+                ImGui.TextColored(new Vector4(1f, 0.45f, 0.35f, 1f), entry.LocalBlock == LocalBlockState.Account ? "A" : "C");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip($"Locally blocked: {entry.LocalBlock}");
+            }
             ImGui.PopStyleColor();
             ImGui.PopID();
         }

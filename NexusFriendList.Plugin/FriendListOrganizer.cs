@@ -14,10 +14,10 @@ public static class FriendListOrganizer
 
         return settings.SortMode switch
         {
-            FriendSortMode.Alphabetical => query.OrderBy(x => x.Group, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Entry.ContentId).Select(x => x.Entry),
-            FriendSortMode.HomeWorld => query.OrderByDescending(x => x.Favorite).ThenBy(x => x.Entry.HomeWorld).ThenBy(x => x.Entry.ContentId).Select(x => x.Entry),
-            FriendSortMode.CurrentWorld => query.OrderByDescending(x => x.Favorite).ThenBy(x => x.Entry.CurrentWorld).ThenBy(x => x.Entry.ContentId).Select(x => x.Entry),
-            _ => query.OrderByDescending(x => x.Favorite).ThenByDescending(x => x.Online).ThenBy(x => x.Group, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Entry.ContentId).Select(x => x.Entry),
+            FriendSortMode.Alphabetical => query.OrderByDescending(x => x.Favorite).ThenBy(x => x.Group, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Entry.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.Entry),
+            FriendSortMode.HomeWorld => query.OrderByDescending(x => x.Favorite).ThenBy(x => x.Entry.HomeWorld).ThenBy(x => x.Entry.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.Entry),
+            FriendSortMode.CurrentWorld => query.OrderByDescending(x => x.Favorite).ThenBy(x => x.Entry.CurrentWorld).ThenBy(x => x.Entry.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.Entry),
+            _ => query.OrderByDescending(x => x.Favorite).ThenByDescending(x => x.Online).ThenBy(x => x.Group, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Entry.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.Entry),
         };
     }
 }
