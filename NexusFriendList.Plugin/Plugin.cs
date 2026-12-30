@@ -300,13 +300,16 @@ public sealed unsafe class Plugin : IDalamudPlugin
             var nativeMin = new Vector2(root->ScreenX, root->ScreenY);
             var nativeMax = nativeMin + new Vector2(root->Width, root->Height);
 
-            // The native Social container is the shell that we replace. It
-            // can appear as a separate same-layer unit, so do not treat the
-            // overlay's own bounds as an external obstruction.
-            if (Math.Abs(nativeMin.X - overlayPosition.X) <= 2f &&
-                Math.Abs(nativeMin.Y - overlayPosition.Y) <= 2f &&
-                Math.Abs(root->Width - overlaySize.X) <= 2f &&
-                Math.Abs(root->Height - overlaySize.Y) <= 2f)
+            // The native Social container is the shell that we replace. Its
+            // root starts below the replacement title bar, so it is normally
+            // the same width and ends at the same bottom edge as the overlay
+            // while being about 30 px shorter. Do not treat it as an external
+            // obstruction.
+            if (Math.Abs(nativeMin.X - overlayPosition.X) <= 4f &&
+                Math.Abs(nativeMax.X - overlayMax.X) <= 4f &&
+                nativeMin.Y >= overlayPosition.Y - 2f &&
+                nativeMin.Y - overlayPosition.Y <= 40f &&
+                Math.Abs(nativeMax.Y - overlayMax.Y) <= 4f)
                 continue;
 
             var intersectionMin = Vector2.Max(overlayPosition, nativeMin);
