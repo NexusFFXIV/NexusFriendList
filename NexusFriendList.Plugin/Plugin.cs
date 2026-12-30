@@ -37,6 +37,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private int lastDiagnosticsEntryCount = -1;
     private int lastDiagnosticsOrderedCount = -1;
     private string lastClipDiagnostics = string.Empty;
+    private ulong groupEditorContentId;
+    private string groupEditorValue = string.Empty;
     private readonly FriendListSnapshotService snapshot;
     private readonly FriendListSettings settings;
     private AtkComponentNode* hiddenListNode;
@@ -189,10 +191,42 @@ public sealed unsafe class Plugin : IDalamudPlugin
                     _ => "?",
                 };
                 ImGui.TextDisabled(relationship);
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.BeginTooltip();
+                    ImGui.Text(entry.Relationship switch
+                    {
+                        FriendRelationshipState.Confirmed => "Lokale Freundschaft bestätigt",
+                        FriendRelationshipState.PendingApproval => "Freundschaft ausstehend",
+                        _ => "Freundschaftsstatus unbekannt",
+                    });
+                    ImGui.EndTooltip();
+                }
+                if (entry.LocalBlock != LocalBlockState.None)
+                {
+                    ImGui.SameLine();
+                    var blockLabel = entry.LocalBlock == LocalBlockState.Account ? "A" : "C";
+                    ImGui.TextColored(new Vector4(0.95f, 0.62f, 0.35f, 1f), blockLabel);
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.BeginTooltip();
+                        ImGui.Text(entry.LocalBlock == LocalBlockState.Account
+                            ? "Lokale Kontosperre"
+                            : "Lokale Charaktersperre");
+                        ImGui.EndTooltip();
+                    }
+                }
                 ImGui.SameLine();
                 ImGui.Text(entry.Name);
                 if (ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
-                    OpenNativeContextMenu(entry.ContentId, addon->Id);
+                {
+                    groupEditorContentId = entry.ContentId;
+                    groupEditorValue = settings.Groups.TryGetValue(entry.ContentId, out var existingGroup)
+                        ? existingGroup
+                        : string.Empty;
+                    ImGui.OpenPopup($"FriendActions##{entry.ContentId:X}");
+                }
+                DrawFriendActionsPopup(entry, addon->Id);
                 ImGui.TableNextColumn();
                 DrawJob(entry.Job);
                 ImGui.TableNextColumn();
@@ -445,6 +479,49 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.TextColored(active ? new Vector4(0.92f, 0.88f, 0.72f, 1f) : new Vector4(0.34f, 0.35f, 0.37f, 1f), label);
     }
 
+    private void DrawFriendActionsPopup(FriendListEntry entry, ushort ownerAddonId)
+    {
+        if (!ImGui.BeginPopup($"FriendActions##{entry.ContentId:X}"))
+            return;
+
+        ImGui.Text(entry.Name);
+        ImGui.Separator();
+
+        var favorite = settings.Favorites.Contains(entry.ContentId);
+        if (ImGui.MenuItem(favorite ? "Favorit entfernen" : "Als Favorit markieren"))
+        {
+            settings.ToggleFavorite(entry.ContentId);
+            PluginInterface.SavePluginConfig(settings);
+        }
+
+        if (groupEditorContentId == entry.ContentId)
+        {
+            ImGui.SetNextItemWidth(180f);
+            ImGui.InputText("Gruppe", ref groupEditorValue, 64);
+            if (ImGui.Button("Gruppe speichern"))
+            {
+                settings.SetGroup(entry.ContentId, groupEditorValue);
+                PluginInterface.SavePluginConfig(settings);
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("Gruppe löschen"))
+            {
+                settings.SetGroup(entry.ContentId, null);
+                PluginInterface.SavePluginConfig(settings);
+                ImGui.CloseCurrentPopup();
+            }
+        }
+
+        if (ImGui.MenuItem("Native Aktionen öffnen"))
+        {
+            OpenNativeContextMenu(entry.ContentId, ownerAddonId);
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndPopup();
+    }
+
     private static void OpenNativeContextMenu(ulong contentId, ushort ownerAddonId)
     {
         var proxy = InfoProxyFriendList.Instance();
@@ -530,7 +607,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.Separator();
         ImGui.Text($"Loaded friends: {snapshot.Entries.Count}");
         ImGui.Text($"Favorites: {settings.Favorites.Count}");
-        ImGui.TextDisabled("Click the star beside a friend to pin or unpin it.");
+        ImGui.Text($"Groups: {settings.Groups.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count()}");
+        ImGui.TextDisabled("Click the star to favorite a friend; right-click a name for groups and native actions.");
         ImGui.End();
     }
 
