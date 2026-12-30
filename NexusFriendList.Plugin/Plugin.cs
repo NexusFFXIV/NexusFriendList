@@ -306,6 +306,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     private void RestoreNativeList()
     {
+        if (hiddenListNode != null)
+            hiddenListNode->NodeFlags |= NodeFlags.Visible;
         hiddenListNode = null;
     }
 
@@ -324,7 +326,12 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private void DrawUi()
     {
         if (enabled)
-            DrawFriendListOverlay();
+        {
+            if (IsNativeContextMenuVisible())
+                RestoreNativeList();
+            else
+                DrawFriendListOverlay();
+        }
         else
             RestoreNativeList();
 
@@ -361,5 +368,14 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.Text($"Favorites: {settings.Favorites.Count}");
         ImGui.TextDisabled("Click the star beside a friend to pin or unpin it.");
         ImGui.End();
+    }
+
+    private bool IsNativeContextMenuVisible()
+    {
+        var contextMenu = GameGui.GetAddonByName("ContextMenu");
+        if (contextMenu == null || contextMenu.Address == nint.Zero)
+            return false;
+
+        return ((AtkUnitBase*)contextMenu.Address)->IsVisible;
     }
 }
