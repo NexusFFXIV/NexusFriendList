@@ -11,6 +11,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace NexusFriendList;
 
@@ -36,6 +37,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private readonly FriendListSnapshotService snapshot;
     private readonly FriendListSettings settings;
     private AtkComponentNode* hiddenListNode;
+    private bool nativeOverlapSuppressed;
+    private ushort friendListAddonId;
 
     public Plugin()
     {
@@ -100,6 +103,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (!social->IsFullyLoaded())
             return;
 
+        friendListAddonId = addon->Id;
+
         var listNode = (AtkComponentNode*)social->GetNodeById(14);
         if (listNode == null || listNode->Component == null)
             return;
@@ -111,6 +116,13 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         hiddenListNode->NodeFlags &= ~NodeFlags.Visible;
         var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
+
+        nativeOverlapSuppressed = false;
+        var hasNativeClip = TryGetNativeOverlapClip(position, size, out var nativeClipMin, out var nativeClipMax);
+        if (nativeOverlapSuppressed)
+            return;
+        if (hasNativeClip)
+            ImGui.PushClipRect(nativeClipMin, nativeClipMax, true);
 
         ImGui.SetNextWindowPos(position, ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
@@ -190,7 +202,86 @@ public sealed unsafe class Plugin : IDalamudPlugin
         }
         ImGui.EndChild();
         ImGui.End();
+        if (hasNativeClip)
+            ImGui.PopClipRect();
         ImGui.PopStyleColor(3);
+    }
+
+    private unsafe bool TryGetNativeOverlapClip(Vector2 overlayPosition, Vector2 overlaySize, out Vector2 clipMin, out Vector2 clipMax)
+    {
+        clipMin = overlayPosition;
+        clipMax = overlayPosition + overlaySize;
+
+        var stage = AtkStage.Instance();
+        if (stage == null || stage->RaptureAtkUnitManager == null)
+            return false;
+
+        ref var units = ref stage->RaptureAtkUnitManager->AtkUnitManager.AllLoadedUnitsList;
+        var entries = units.Entries;
+        var count = Math.Min((int)units.Count, entries.Length);
+        var overlayMax = overlayPosition + overlaySize;
+        var bestArea = 0f;
+        Vector2 bestMin = default;
+        Vector2 bestMax = default;
+
+        for (var index = 0; index < count; index++)
+        {
+            var unit = entries[index].Value;
+            if (unit == null || !unit->IsVisible || unit->Id == friendListAddonId)
+                continue;
+
+            var root = unit->RootNode;
+            if (root == null || !root->IsVisible())
+                continue;
+
+            var nativeMin = new Vector2(root->ScreenX, root->ScreenY);
+            var nativeMax = nativeMin + new Vector2(root->Width, root->Height);
+            var intersectionMin = Vector2.Max(overlayPosition, nativeMin);
+            var intersectionMax = Vector2.Min(overlayMax, nativeMax);
+            if (intersectionMax.X <= intersectionMin.X || intersectionMax.Y <= intersectionMin.Y)
+                continue;
+
+            var area = (intersectionMax.X - intersectionMin.X) * (intersectionMax.Y - intersectionMin.Y);
+            if (area > bestArea)
+            {
+                bestArea = area;
+                bestMin = intersectionMin;
+                bestMax = intersectionMax;
+            }
+        }
+
+        if (bestArea <= 0f)
+            return false;
+
+        // A popup covering the middle cannot be represented by one ImGui
+        // clip rectangle, so suspend the entire overlay for that frame.
+        if (bestMin.X > overlayPosition.X + 1f && bestMax.X < overlayMax.X - 1f &&
+            bestMin.Y > overlayPosition.Y + 1f && bestMax.Y < overlayMax.Y - 1f)
+        {
+            nativeOverlapSuppressed = true;
+            RestoreNativeList();
+            return false;
+        }
+
+        // For edge overlap, retain the larger unobstructed rectangle.
+        var leftArea = Math.Max(0f, bestMin.X - overlayPosition.X) * overlaySize.Y;
+        var rightArea = Math.Max(0f, overlayMax.X - bestMax.X) * overlaySize.Y;
+        var topArea = overlaySize.X * Math.Max(0f, bestMin.Y - overlayPosition.Y);
+        var bottomArea = overlaySize.X * Math.Max(0f, overlayMax.Y - bestMax.Y);
+        var maxArea = Math.Max(Math.Max(leftArea, rightArea), Math.Max(topArea, bottomArea));
+        if (maxArea <= 0f)
+            return false;
+
+        if (maxArea == leftArea)
+            clipMax = new Vector2(bestMin.X, overlayMax.Y);
+        else if (maxArea == rightArea)
+            clipMin = new Vector2(bestMax.X, overlayPosition.Y);
+        else if (maxArea == topArea)
+            clipMax = new Vector2(overlayMax.X, bestMin.Y);
+        else
+            clipMin = new Vector2(overlayPosition.X, bestMax.Y);
+
+        return clipMax.X > clipMin.X && clipMax.Y > clipMin.Y;
     }
 
     private static void SetupFriendListColumns()
