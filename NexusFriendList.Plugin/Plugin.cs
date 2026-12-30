@@ -140,7 +140,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.PushStyleColor(ImGuiCol.TableRowBg, new Vector4(0.14f, 0.15f, 0.16f, 1f));
         ImGui.PushStyleColor(ImGuiCol.TableRowBgAlt, new Vector4(0.19f, 0.20f, 0.21f, 1f));
         ImGui.Begin("##NexusFriendListCustomList", flags);
-        if (ImGui.BeginTable("##NexusFriendListHeader", 5, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
+        if (ImGui.BeginTable("##NexusFriendListHeader", 6, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
         {
             SetupFriendListColumns();
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.82f, 0.78f, 0.68f, 1f));
@@ -151,7 +151,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         }
 
         ImGui.BeginChild("##NexusFriendListRows", new Vector2(-1, -1), false, ImGuiWindowFlags.NoBackground);
-        if (ImGui.BeginTable("##NexusFriendListTable", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
+        if (ImGui.BeginTable("##NexusFriendListTable", 6, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
         {
             SetupFriendListColumns();
 
@@ -166,6 +166,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
                     ImGui.TextDisabled($"— {group} —");
+                    ImGui.TableNextColumn();
                     ImGui.TableNextColumn();
                     ImGui.TableNextColumn();
                     ImGui.TableNextColumn();
@@ -229,17 +230,16 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 ImGui.TextDisabled(location);
                 DrawCellTooltip(locationCellMin, location);
                 ImGui.TableNextColumn();
-                var companyCellMin = ImGui.GetCursorScreenPos();
+                var freeCompanyCellMin = ImGui.GetCursorScreenPos();
+                var freeCompany = string.IsNullOrWhiteSpace(entry.FreeCompanyTag) ? "—" : $"<{entry.FreeCompanyTag}>";
+                ImGui.TextDisabled(freeCompany);
+                DrawCellTooltip(freeCompanyCellMin, string.IsNullOrWhiteSpace(entry.FreeCompanyTag)
+                    ? "Keine Freie Gesellschaft angegeben"
+                    : $"Freie Gesellschaft: {freeCompany}");
+                ImGui.TableNextColumn();
+                var grandCompanyCellMin = ImGui.GetCursorScreenPos();
                 DrawGrandCompany(entry.GrandCompany);
-                if (!string.IsNullOrWhiteSpace(entry.FreeCompanyTag))
-                {
-                    ImGui.SameLine(0, 3);
-                    ImGui.TextDisabled($"<{entry.FreeCompanyTag}>");
-                }
-                var companyTooltip = string.IsNullOrWhiteSpace(entry.FreeCompanyTag)
-                    ? GetGrandCompanyName(entry.GrandCompany)
-                    : $"Freie Gesellschaft: <{entry.FreeCompanyTag}>\nStaatliche Gesellschaft: {GetGrandCompanyName(entry.GrandCompany)}";
-                DrawCellTooltip(companyCellMin, companyTooltip);
+                DrawCellTooltip(grandCompanyCellMin, GetGrandCompanyName(entry.GrandCompany));
                 ImGui.TableNextColumn();
                 var languageCellMin = ImGui.GetCursorScreenPos();
                 DrawLanguages(entry.Languages);
@@ -414,6 +414,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.TableSetupColumn("Klasse", ImGuiTableColumnFlags.WidthFixed, 64f);
         ImGui.TableSetupColumn("Ort", ImGuiTableColumnFlags.WidthFixed, 78f);
         ImGui.TableSetupColumn("FG", ImGuiTableColumnFlags.WidthFixed, 64f);
+        ImGui.TableSetupColumn("GC", ImGuiTableColumnFlags.WidthFixed, 42f);
         ImGui.TableSetupColumn("Sprache", ImGuiTableColumnFlags.WidthFixed, 86f);
     }
 
