@@ -1,12 +1,14 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
+using Dalamud.Interface.Textures;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using Lumina.Excel.Sheets;
 using System.Numerics;
 
 namespace NexusFriendList;
@@ -23,6 +25,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     [PluginService] private static IAddonLifecycle AddonLifecycle { get; set; } = null!;
     [PluginService] private static IDalamudPluginInterface PluginInterface { get; set; } = null!;
     [PluginService] private static IGameGui GameGui { get; set; } = null!;
+    [PluginService] private static IDataManager DataManager { get; set; } = null!;
+    [PluginService] private static ITextureProvider TextureProvider { get; set; } = null!;
 
     private bool enabled = true;
     private bool showDiagnostics;
@@ -160,7 +164,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 ImGui.SameLine();
                 var relationship = entry.Relationship switch
                 {
-                    FriendRelationshipState.Confirmed => "↔",
+                    FriendRelationshipState.Confirmed => "⇄",
                     FriendRelationshipState.PendingApproval => "…",
                     _ => "?",
                 };
@@ -168,13 +172,13 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 ImGui.SameLine();
                 ImGui.Text(entry.Name);
                 ImGui.TableNextColumn();
-                ImGui.TextDisabled(entry.Job == 0 ? "—" : entry.Job.ToString());
+                DrawJob(entry.Job);
                 ImGui.TableNextColumn();
-                ImGui.TextDisabled(entry.CurrentWorld.ToString());
+                ImGui.TextDisabled(GetLocationName(entry.Location));
                 ImGui.TableNextColumn();
                 ImGui.TextDisabled("—");
                 ImGui.TableNextColumn();
-                ImGui.TextDisabled(entry.Languages == InfoProxyCommonList.CharacterData.LanguageMask.None ? "—" : entry.Languages.ToString());
+                DrawLanguages(entry.Languages);
                 ImGui.PopStyleColor();
                 ImGui.PopID();
             }
@@ -192,6 +196,66 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.TableSetupColumn("Ort", ImGuiTableColumnFlags.WidthFixed, 78f);
         ImGui.TableSetupColumn("FG", ImGuiTableColumnFlags.WidthFixed, 64f);
         ImGui.TableSetupColumn("Sprache", ImGuiTableColumnFlags.WidthFixed, 86f);
+    }
+
+    private static void DrawJob(byte jobId)
+    {
+        if (jobId == 0)
+        {
+            ImGui.TextDisabled("—");
+            return;
+        }
+
+        var job = DataManager.GetExcelSheet<ClassJob>()?.GetRowOrDefault(jobId);
+        if (job is null)
+        {
+            ImGui.TextDisabled("—");
+            return;
+        }
+
+        // FFXIV keeps the framed class/job icon set at 62100 + ClassJob row id.
+        // Using the game icon set keeps the result consistent with the native list.
+        var icon = TextureProvider.GetFromGameIcon(new GameIconLookup(62100u + job.Value.RowId)).GetWrapOrDefault();
+        if (icon is not null && icon.Handle != 0)
+        {
+            ImGui.Image(icon.Handle, new Vector2(18, 18));
+            ImGui.SameLine(0, 3);
+        }
+
+        ImGui.TextDisabled(job.Value.Abbreviation.ExtractText());
+    }
+
+    private static string GetLocationName(ushort locationId)
+    {
+        if (locationId == 0)
+            return "—";
+
+        var territory = DataManager.GetExcelSheet<TerritoryType>()?.GetRowOrDefault(locationId);
+        return territory?.PlaceName.ValueNullable?.Name.ExtractText() is { Length: > 0 } name ? name : "—";
+    }
+
+    private static void DrawLanguages(InfoProxyCommonList.CharacterData.LanguageMask languages)
+    {
+        if (languages == InfoProxyCommonList.CharacterData.LanguageMask.None)
+        {
+            ImGui.TextDisabled("—");
+            return;
+        }
+
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(1, 0));
+        DrawLanguage("J", ((uint)languages & 0x1u) != 0);
+        ImGui.SameLine();
+        DrawLanguage("E", ((uint)languages & 0x2u) != 0);
+        ImGui.SameLine();
+        DrawLanguage("D", ((uint)languages & 0x4u) != 0);
+        ImGui.SameLine();
+        DrawLanguage("F", ((uint)languages & 0x8u) != 0);
+        ImGui.PopStyleVar();
+    }
+
+    private static void DrawLanguage(string label, bool active)
+    {
+        ImGui.TextColored(active ? new Vector4(0.92f, 0.88f, 0.72f, 1f) : new Vector4(0.34f, 0.35f, 0.37f, 1f), label);
     }
 
     private void RestoreNativeList()
