@@ -38,7 +38,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private int lastDiagnosticsOrderedCount = -1;
     private string lastClipDiagnostics = string.Empty;
     private ulong groupEditorContentId;
-    private string groupEditorValue = string.Empty;
+    private string newGroupName = string.Empty;
     private readonly FriendListSnapshotService snapshot;
     private readonly FriendListSettings settings;
     private AtkComponentNode* hiddenListNode;
@@ -51,6 +51,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, "FriendList", OnFriendListPreFinalize);
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfig;
         settings = PluginInterface.GetPluginConfig() as FriendListSettings ?? new FriendListSettings();
+        settings.NormalizeGroups();
         enabled = settings.OverlayEnabled;
         showDiagnostics = settings.DiagnosticsEnabled;
         snapshot = new FriendListSnapshotService(Log);
@@ -184,29 +185,23 @@ public sealed unsafe class Plugin : IDalamudPlugin
                     PluginInterface.SavePluginConfig(settings);
                 }
                 ImGui.SameLine();
-                var relationship = entry.Relationship switch
+                var (relationshipIcon, relationshipColor, relationshipTooltip) = entry.Relationship switch
                 {
-                    FriendRelationshipState.Confirmed => "⇄",
-                    FriendRelationshipState.PendingApproval => "…",
-                    _ => "?",
+                    FriendRelationshipState.Confirmed => ("✓", new Vector4(0.35f, 0.9f, 0.55f, 1f), "Freundschaft bestätigt"),
+                    FriendRelationshipState.PendingApproval => ("…", new Vector4(0.95f, 0.78f, 0.25f, 1f), "Freundschaft ausstehend"),
+                    _ => ("?", new Vector4(0.65f, 0.68f, 0.72f, 1f), "Freundschaftsstatus unbekannt"),
                 };
-                ImGui.TextDisabled(relationship);
+                ImGui.TextColored(relationshipColor, relationshipIcon);
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text(entry.Relationship switch
-                    {
-                        FriendRelationshipState.Confirmed => "Lokale Freundschaft bestätigt",
-                        FriendRelationshipState.PendingApproval => "Freundschaft ausstehend",
-                        _ => "Freundschaftsstatus unbekannt",
-                    });
+                    ImGui.Text(relationshipTooltip);
                     ImGui.EndTooltip();
                 }
                 if (entry.LocalBlock != LocalBlockState.None)
                 {
                     ImGui.SameLine();
-                    var blockLabel = entry.LocalBlock == LocalBlockState.Account ? "A" : "C";
-                    ImGui.TextColored(new Vector4(0.95f, 0.62f, 0.35f, 1f), blockLabel);
+                    ImGui.TextColored(new Vector4(0.95f, 0.45f, 0.25f, 1f), "⚠");
                     if (ImGui.IsItemHovered())
                     {
                         ImGui.BeginTooltip();
@@ -221,20 +216,26 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 if (ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
                 {
                     groupEditorContentId = entry.ContentId;
-                    groupEditorValue = settings.Groups.TryGetValue(entry.ContentId, out var existingGroup)
-                        ? existingGroup
-                        : string.Empty;
                     ImGui.OpenPopup($"FriendActions##{entry.ContentId:X}");
                 }
                 DrawFriendActionsPopup(entry, addon->Id);
                 ImGui.TableNextColumn();
+                var jobCellMin = ImGui.GetCursorScreenPos();
                 DrawJob(entry.Job);
+                DrawCellTooltip(jobCellMin, GetJobName(entry.Job));
                 ImGui.TableNextColumn();
-                ImGui.TextDisabled(GetLocationOrWorld(entry));
+                var locationCellMin = ImGui.GetCursorScreenPos();
+                var location = GetLocationOrWorld(entry);
+                ImGui.TextDisabled(location);
+                DrawCellTooltip(locationCellMin, location);
                 ImGui.TableNextColumn();
-                ImGui.TextDisabled("—");
+                var companyCellMin = ImGui.GetCursorScreenPos();
+                DrawGrandCompany(entry.GrandCompany);
+                DrawCellTooltip(companyCellMin, GetGrandCompanyName(entry.GrandCompany));
                 ImGui.TableNextColumn();
+                var languageCellMin = ImGui.GetCursorScreenPos();
                 DrawLanguages(entry.Languages);
+                DrawCellTooltip(languageCellMin, GetLanguageDescription(entry.Languages));
                 ImGui.PopStyleColor();
                 ImGui.PopID();
             }
@@ -398,7 +399,10 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     private static void SetupFriendListColumns()
     {
-        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch, 2.6f);
+        // Fixed widths are shared by the header and scrollable body. This
+        // avoids the scrollbar changing the stretch calculation only in the
+        // body table and shifting the column separators.
+        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthFixed, 320f);
         ImGui.TableSetupColumn("Klasse", ImGuiTableColumnFlags.WidthFixed, 64f);
         ImGui.TableSetupColumn("Ort", ImGuiTableColumnFlags.WidthFixed, 78f);
         ImGui.TableSetupColumn("FG", ImGuiTableColumnFlags.WidthFixed, 64f);
@@ -431,6 +435,44 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         ImGui.TextDisabled(job.Value.Abbreviation.ExtractText());
     }
+
+    private static string GetJobName(byte jobId)
+    {
+        if (jobId == 0)
+            return "Keine Klasse";
+        return DataManager.GetExcelSheet<ClassJob>()?.GetRowOrDefault(jobId)?.Name.ExtractText() ?? "Unbekannte Klasse";
+    }
+
+    private void DrawGrandCompany(byte grandCompany)
+    {
+        if (grandCompany == 0)
+        {
+            ImGui.TextDisabled("—");
+            return;
+        }
+
+        var icon = TextureProvider.GetFromGameIcon(new GameIconLookup(61400u + grandCompany)).GetWrapOrDefault();
+        if (icon is not null && icon.Handle != 0)
+            ImGui.Image(icon.Handle, new Vector2(18, 18));
+        else
+            ImGui.TextColored(new Vector4(0.82f, 0.78f, 0.68f, 1f), GetGrandCompanyShortName(grandCompany));
+    }
+
+    private static string GetGrandCompanyShortName(byte grandCompany) => grandCompany switch
+    {
+        1 => "ZA",
+        2 => "IF",
+        3 => "MS",
+        _ => "?",
+    };
+
+    private static string GetGrandCompanyName(byte grandCompany) => grandCompany switch
+    {
+        1 => "Bruderschaft der Morgenviper",
+        2 => "Legion der Unsterblichen",
+        3 => "Mahlstrom",
+        _ => "Staatliche Gesellschaft unbekannt",
+    };
 
     private static string GetLocationOrWorld(FriendListEntry entry)
     {
@@ -474,9 +516,30 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.PopStyleVar();
     }
 
+    private static string GetLanguageDescription(InfoProxyCommonList.CharacterData.LanguageMask languages)
+    {
+        var names = new List<string>();
+        if (((uint)languages & 0x1u) != 0) names.Add("日本語");
+        if (((uint)languages & 0x2u) != 0) names.Add("English");
+        if (((uint)languages & 0x4u) != 0) names.Add("Deutsch");
+        if (((uint)languages & 0x8u) != 0) names.Add("Français");
+        return names.Count == 0 ? "Keine Sprache angegeben" : string.Join(", ", names);
+    }
+
     private static void DrawLanguage(string label, bool active)
     {
         ImGui.TextColored(active ? new Vector4(0.92f, 0.88f, 0.72f, 1f) : new Vector4(0.34f, 0.35f, 0.37f, 1f), label);
+    }
+
+    private static void DrawCellTooltip(Vector2 cellMin, string text)
+    {
+        var cellMax = cellMin + new Vector2(ImGui.GetColumnWidth(), ImGui.GetFrameHeight());
+        if (!ImGui.IsMouseHoveringRect(cellMin, cellMax))
+            return;
+
+        ImGui.BeginTooltip();
+        ImGui.Text(text);
+        ImGui.EndTooltip();
     }
 
     private void DrawFriendActionsPopup(FriendListEntry entry, ushort ownerAddonId)
@@ -496,16 +559,26 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         if (groupEditorContentId == entry.ContentId)
         {
+            var currentGroup = settings.Groups.TryGetValue(entry.ContentId, out var assignedGroup)
+                ? assignedGroup
+                : string.Empty;
             ImGui.SetNextItemWidth(180f);
-            ImGui.InputText("Gruppe", ref groupEditorValue, 64);
-            if (ImGui.Button("Gruppe speichern"))
+            if (ImGui.BeginCombo("Gruppe", currentGroup.Length == 0 ? "Ungrouped" : currentGroup))
             {
-                settings.SetGroup(entry.ContentId, groupEditorValue);
-                PluginInterface.SavePluginConfig(settings);
-                ImGui.CloseCurrentPopup();
+                foreach (var group in settings.GroupNames.OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
+                {
+                    var selected = string.Equals(currentGroup, group, StringComparison.OrdinalIgnoreCase);
+                    if (ImGui.Selectable(group, selected))
+                    {
+                        settings.SetGroup(entry.ContentId, group);
+                        PluginInterface.SavePluginConfig(settings);
+                    }
+                    if (selected)
+                        ImGui.SetItemDefaultFocus();
+                }
+                ImGui.EndCombo();
             }
-            ImGui.SameLine();
-            if (ImGui.Button("Gruppe löschen"))
+            if (ImGui.Button("Zuordnung entfernen"))
             {
                 settings.SetGroup(entry.ContentId, null);
                 PluginInterface.SavePluginConfig(settings);
@@ -580,7 +653,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
             return;
 
         var version = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "unknown";
-        ImGui.SetNextWindowSize(new Vector2(420, 260), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(420, 380), ImGuiCond.FirstUseEver);
         if (!ImGui.Begin("NexusFriendList settings", ref showConfig))
         {
             ImGui.End();
@@ -607,8 +680,30 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.Separator();
         ImGui.Text($"Loaded friends: {snapshot.Entries.Count}");
         ImGui.Text($"Favorites: {settings.Favorites.Count}");
-        ImGui.Text($"Groups: {settings.Groups.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count()}");
+        ImGui.Text($"Groups: {settings.GroupNames.Count}");
         ImGui.TextDisabled("Click the star to favorite a friend; right-click a name for groups and native actions.");
+
+        ImGui.Separator();
+        ImGui.Text("Reusable groups");
+        ImGui.SetNextItemWidth(220f);
+        ImGui.InputText("##NewGroupName", ref newGroupName, 64);
+        ImGui.SameLine();
+        if (ImGui.Button("Create") && settings.CreateGroup(newGroupName))
+        {
+            newGroupName = string.Empty;
+            PluginInterface.SavePluginConfig(settings);
+        }
+
+        foreach (var group in settings.GroupNames.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToArray())
+        {
+            ImGui.Text(group);
+            ImGui.SameLine(260f);
+            if (ImGui.SmallButton($"Delete##{group}"))
+            {
+                settings.DeleteGroup(group);
+                PluginInterface.SavePluginConfig(settings);
+            }
+        }
         ImGui.End();
     }
 

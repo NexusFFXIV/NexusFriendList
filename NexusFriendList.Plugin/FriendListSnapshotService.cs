@@ -58,6 +58,7 @@ public sealed unsafe class FriendListSnapshotService
                     character->AccountId,
                     character->CurrentWorld,
                     character->HomeWorld,
+                    (byte)character->GrandCompany,
                     character->Job,
                     character->Location,
                     character->Languages,

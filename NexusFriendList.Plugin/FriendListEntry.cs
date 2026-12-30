@@ -22,6 +22,7 @@ public sealed record FriendListEntry(
     ulong AccountId,
     ushort CurrentWorld,
     ushort HomeWorld,
+    byte GrandCompany,
     byte Job,
     ushort Location,
     InfoProxyCommonList.CharacterData.LanguageMask Languages,
