@@ -6,6 +6,7 @@ using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
@@ -35,7 +36,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private readonly FriendListSnapshotService snapshot;
     private readonly FriendListSettings settings;
     private AtkComponentNode* hiddenListNode;
-    private bool nativeContextPassthrough;
 
     public Plugin()
     {
@@ -109,23 +109,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
         var position = new Vector2(listNode->ScreenX, listNode->ScreenY - 30);
         var size = new Vector2(Math.Max(listNode->Width, (ushort)560), Math.Max(listNode->Height, (ushort)320) + 30);
 
-        // The native list owns the context menu. Briefly reveal it while the
-        // right mouse button is held over our replacement list, then resume
-        // the overlay once the native menu has been opened.
-        var mouse = ImGui.GetMousePos();
-        var overOverlay = mouse.X >= position.X && mouse.X <= position.X + size.X &&
-                          mouse.Y >= position.Y && mouse.Y <= position.Y + size.Y;
-        var rightDown = ImGui.IsMouseDown(ImGuiMouseButton.Right) && overOverlay;
-        if (rightDown || nativeContextPassthrough)
-        {
-            hiddenListNode->NodeFlags |= NodeFlags.Visible;
-            if (rightDown)
-                nativeContextPassthrough = true;
-            else
-                nativeContextPassthrough = false;
-            return;
-        }
-
         hiddenListNode->NodeFlags &= ~NodeFlags.Visible;
         var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
 
@@ -190,6 +173,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 ImGui.TextDisabled(relationship);
                 ImGui.SameLine();
                 ImGui.Text(entry.Name);
+                if (ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+                    OpenNativeContextMenu(entry.ContentId, addon->Id);
                 ImGui.TableNextColumn();
                 DrawJob(entry.Job);
                 ImGui.TableNextColumn();
@@ -289,6 +274,32 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private static void DrawLanguage(string label, bool active)
     {
         ImGui.TextColored(active ? new Vector4(0.92f, 0.88f, 0.72f, 1f) : new Vector4(0.34f, 0.35f, 0.37f, 1f), label);
+    }
+
+    private static void OpenNativeContextMenu(ulong contentId, ushort ownerAddonId)
+    {
+        var proxy = InfoProxyFriendList.Instance();
+        var context = AgentContext.Instance();
+        if (proxy == null || context == null)
+            return;
+
+        for (uint index = 0; index < proxy->CharDataSpan.Length; index++)
+        {
+            var character = proxy->GetEntry(index);
+            if (character == null || character->ContentId != contentId)
+                continue;
+
+            // These are the same target fields populated by the native list
+            // before it calls AgentContext.OpenContextMenu.
+            context->ContextMenuTarget = *character;
+            context->CurrentContextMenuTarget = character;
+            context->TargetContentId = character->ContentId;
+            context->TargetHomeWorldId = (short)character->HomeWorld;
+            context->OwnerAddon = ownerAddonId;
+            context->SetPosition((int)ImGui.GetMousePos().X, (int)ImGui.GetMousePos().Y);
+            context->OpenContextMenu(true, true);
+            return;
+        }
     }
 
     private void RestoreNativeList()
