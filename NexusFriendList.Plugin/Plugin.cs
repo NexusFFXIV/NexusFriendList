@@ -4,6 +4,8 @@ using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using System.Numerics;
 
@@ -24,6 +26,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     private bool enabled = true;
     private bool showDiagnostics;
+    private bool showConfig;
     private int friendListSetupCount;
     private readonly FriendListSnapshotService snapshot;
     private readonly FriendListSettings settings;
@@ -38,6 +41,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         enabled = settings.OverlayEnabled;
         showDiagnostics = settings.DiagnosticsEnabled;
         snapshot = new FriendListSnapshotService(Log);
+        PluginInterface.UiBuilder.Draw += DrawUi;
         var version = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "unknown";
         Log.Information("NexusFriendList loaded. Version={Version}. Native Friend List overlay registered.", version);
     }
@@ -45,6 +49,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     public void Dispose()
     {
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfig;
+        PluginInterface.UiBuilder.Draw -= DrawUi;
         AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, "FriendList", OnFriendListPostSetup);
         AddonLifecycle.UnregisterListener(AddonEvent.PostDraw, "FriendList", OnFriendListPostDraw);
         AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, "FriendList", OnFriendListPreFinalize);
@@ -83,7 +88,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.SetNextWindowPos(position, ImGuiCond.Always);
         ImGui.SetNextWindowSize(new Vector2(0, 0), ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 6));
-        ImGui.Begin("##NexusFriendListOverlay", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoBackground);
+        ImGui.Begin("##NexusFriendListOverlay", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoBringToFrontOnFocus);
         ImGui.TextColored(new Vector4(0.98f, 0.82f, 0.35f, 1f), "NexusFriendList");
         ImGui.SameLine();
         ImGui.TextDisabled($"{ordered.Length} friends");
@@ -92,10 +97,73 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.End();
         ImGui.PopStyleVar();
 
+        DrawFavoriteMarkers(friendList.Address);
+
         if (showDiagnostics)
         {
             Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}; Entries={EntryCount}; Ordered={OrderedCount}", friendListSetupCount, snapshot.Entries.Count, ordered.Length);
         }
+    }
+
+    private void DrawFavoriteMarkers(nint address)
+    {
+        var social = (AddonSocial*)address;
+        if (!social->IsFullyLoaded())
+            return;
+
+        var listNode = (AtkComponentNode*)social->GetNodeById(14);
+        if (listNode == null || listNode->Component == null)
+            return;
+
+        var list = (AtkComponentList*)listNode->Component;
+        var proxy = InfoProxyFriendList.Instance();
+        if (proxy == null)
+            return;
+
+        ImGui.SetNextWindowPos(Vector2.Zero, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(ImGui.GetIO().DisplaySize, ImGuiCond.Always);
+        ImGui.Begin("##NexusFriendListFavoriteMarkers", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus);
+
+        foreach (var nodeId in Enumerable.Range(41001, 17).Prepend(4))
+        {
+            var rendererNode = (AtkComponentNode*)list->UldManager.SearchNodeById((uint)nodeId);
+            if (rendererNode == null || rendererNode->Component == null)
+                continue;
+
+            var renderer = (AtkComponentListItemRenderer*)rendererNode->Component;
+            var entry = proxy->GetEntry((uint)renderer->ListItemIndex);
+            if (entry == null)
+                continue;
+
+            var textNode = GetVisibleNameNode(renderer);
+            if (textNode == null)
+                continue;
+
+            ImGui.SetCursorScreenPos(new Vector2(textNode->ScreenX - 24, textNode->ScreenY));
+            var favorite = settings.Favorites.Contains(entry->ContentId);
+            ImGui.PushID((int)(entry->ContentId & 0x7fffffff));
+            if (ImGui.SmallButton(favorite ? "★" : "☆"))
+            {
+                settings.ToggleFavorite(entry->ContentId);
+                PluginInterface.SavePluginConfig(settings);
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(favorite ? "Remove from favorites" : "Pin as favorite");
+            ImGui.PopID();
+        }
+
+        ImGui.End();
+    }
+
+    private static AtkTextNode* GetVisibleNameNode(AtkComponentListItemRenderer* renderer)
+    {
+        var first = renderer->GetTextNodeById(10);
+        if (first != null && (first->NodeFlags & NodeFlags.Visible) != 0)
+            return first;
+
+        var second = renderer->GetTextNodeById(8);
+        return second != null && (second->NodeFlags & NodeFlags.Visible) != 0 ? second : null;
     }
 
     private void OnFriendListPreFinalize(AddonEvent type, AddonArgs args)
@@ -106,8 +174,43 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     private void ToggleConfig()
     {
-        enabled = !enabled;
-        showDiagnostics = !enabled;
-        Log.Information("NexusFriendList overlay {State}.", enabled ? "enabled" : "disabled; diagnostics logging enabled");
+        showConfig = true;
+    }
+
+    private void DrawUi()
+    {
+        if (!showConfig)
+            return;
+
+        var version = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "unknown";
+        ImGui.SetNextWindowSize(new Vector2(420, 260), ImGuiCond.FirstUseEver);
+        if (!ImGui.Begin("NexusFriendList settings", ref showConfig))
+        {
+            ImGui.End();
+            return;
+        }
+
+        ImGui.Text("NexusFriendList");
+        ImGui.TextDisabled($"Version {version}");
+        ImGui.Separator();
+
+        if (ImGui.Checkbox("Enable friend-list overlay", ref enabled))
+            Log.Information("NexusFriendList overlay {State}.", enabled ? "enabled" : "disabled");
+        if (ImGui.Checkbox("Enable diagnostics logging", ref showDiagnostics))
+            Log.Information("NexusFriendList diagnostics {State}.", showDiagnostics ? "enabled" : "disabled");
+
+        var sortMode = (int)settings.SortMode;
+        var sortModes = new[] { "Favorites, online, then group", "Alphabetical", "Home world", "Current world" };
+        if (ImGui.Combo("Sort mode", ref sortMode, sortModes, sortModes.Length))
+        {
+            settings.SortMode = (FriendSortMode)sortMode;
+            PluginInterface.SavePluginConfig(settings);
+        }
+
+        ImGui.Separator();
+        ImGui.Text($"Loaded friends: {snapshot.Entries.Count}");
+        ImGui.Text($"Favorites: {settings.Favorites.Count}");
+        ImGui.TextDisabled("Click the star beside a friend to pin or unpin it.");
+        ImGui.End();
     }
 }
