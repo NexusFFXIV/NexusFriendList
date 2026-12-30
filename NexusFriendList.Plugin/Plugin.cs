@@ -293,6 +293,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
             // before it calls AgentContext.OpenContextMenu.
             context->ContextMenuTarget = *character;
             context->CurrentContextMenuTarget = character;
+            fixed (byte* name = character->Name)
+                context->TargetName.SetString(name);
             context->TargetContentId = character->ContentId;
             context->TargetHomeWorldId = (short)character->HomeWorld;
             context->OwnerAddon = ownerAddonId;
