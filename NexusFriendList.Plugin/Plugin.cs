@@ -226,61 +226,52 @@ public sealed unsafe class Plugin : IDalamudPlugin
         Vector2 bestMin = default;
         Vector2 bestMax = default;
 
-        // Only inspect layers above FriendList. AllLoadedUnitsList also
-        // contains ordinary HUD/background nodes, which must not clip us.
-        var layers = &stage->RaptureAtkUnitManager->AtkUnitManager.DepthLayerOneList;
-        var friendLayer = -1;
-        for (var layer = 0; layer < 13 && friendLayer < 0; layer++)
+        // Use the canonical loaded-unit list and the addon's own DepthLayer.
+        // This also covers the auxiliary lists used by context menus and
+        // transient windows; enumerating only the 13 depth lists misses them.
+        var units = stage->RaptureAtkUnitManager->AtkUnitManager.AllLoadedUnitsList.Entries;
+        uint friendLayer = uint.MaxValue;
+        for (var index = 0; index < units.Length; index++)
         {
-            var layerEntries = layers[layer].Entries;
-            var layerCount = Math.Min((int)layers[layer].Count, layerEntries.Length);
-            for (var index = 0; index < layerCount; index++)
+            var unit = units[index].Value;
+            if (unit != null && unit->Id == friendListAddonId)
             {
-                var unit = layerEntries[index].Value;
-                if (unit != null && unit->Id == friendListAddonId)
-                {
-                    friendLayer = layer;
-                    break;
-                }
+                friendLayer = unit->DepthLayer;
+                break;
             }
         }
 
-        if (friendLayer < 0)
+        if (friendLayer == uint.MaxValue)
             return false;
 
-        for (var layer = friendLayer + 1; layer < 13; layer++)
+        for (var index = 0; index < units.Length; index++)
         {
-            var layerEntries = layers[layer].Entries;
-            var layerCount = Math.Min((int)layers[layer].Count, layerEntries.Length);
-            for (var index = 0; index < layerCount; index++)
+            var unit = units[index].Value;
+            if (unit == null || !unit->IsVisible || unit->Id == friendListAddonId || unit->DepthLayer <= friendLayer)
+                continue;
+
+            var root = unit->RootNode;
+            if (root == null || !root->IsVisible())
+                continue;
+
+            // Fullscreen HUD roots are not popups and would otherwise
+            // make the whole replacement list appear covered.
+            if (root->Width > 1400 || root->Height > 900)
+                continue;
+
+            var nativeMin = new Vector2(root->ScreenX, root->ScreenY);
+            var nativeMax = nativeMin + new Vector2(root->Width, root->Height);
+            var intersectionMin = Vector2.Max(overlayPosition, nativeMin);
+            var intersectionMax = Vector2.Min(overlayMax, nativeMax);
+            if (intersectionMax.X <= intersectionMin.X || intersectionMax.Y <= intersectionMin.Y)
+                continue;
+
+            var area = (intersectionMax.X - intersectionMin.X) * (intersectionMax.Y - intersectionMin.Y);
+            if (area > bestArea)
             {
-                var unit = layerEntries[index].Value;
-                if (unit == null || !unit->IsVisible || unit->Id == friendListAddonId)
-                    continue;
-
-                var root = unit->RootNode;
-                if (root == null || !root->IsVisible())
-                    continue;
-
-                // Fullscreen HUD roots are not popups and would otherwise
-                // make the whole replacement list appear covered.
-                if (root->Width > 1400 || root->Height > 900)
-                    continue;
-
-                var nativeMin = new Vector2(root->ScreenX, root->ScreenY);
-                var nativeMax = nativeMin + new Vector2(root->Width, root->Height);
-                var intersectionMin = Vector2.Max(overlayPosition, nativeMin);
-                var intersectionMax = Vector2.Min(overlayMax, nativeMax);
-                if (intersectionMax.X <= intersectionMin.X || intersectionMax.Y <= intersectionMin.Y)
-                    continue;
-
-                var area = (intersectionMax.X - intersectionMin.X) * (intersectionMax.Y - intersectionMin.Y);
-                if (area > bestArea)
-                {
-                    bestArea = area;
-                    bestMin = intersectionMin;
-                    bestMax = intersectionMax;
-                }
+                bestArea = area;
+                bestMin = intersectionMin;
+                bestMax = intersectionMax;
             }
         }
 
