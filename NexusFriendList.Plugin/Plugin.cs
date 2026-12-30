@@ -335,10 +335,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         var bottomArea = overlaySize.X * Math.Max(0f, overlayMax.Y - bestMax.Y);
         var maxArea = Math.Max(Math.Max(leftArea, rightArea), Math.Max(topArea, bottomArea));
         if (maxArea <= 0f)
-        {
-            RestoreNativeList();
             return false;
-        }
 
         if (maxArea == leftArea)
             clipMax = new Vector2(bestMin.X, overlayMax.Y);
