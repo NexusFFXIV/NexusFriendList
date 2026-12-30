@@ -34,6 +34,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private bool showDiagnostics;
     private bool showConfig;
     private int friendListSetupCount;
+    private int lastDiagnosticsEntryCount = -1;
+    private int lastDiagnosticsOrderedCount = -1;
     private readonly FriendListSnapshotService snapshot;
     private readonly FriendListSettings settings;
     private AtkComponentNode* hiddenListNode;
@@ -84,7 +86,12 @@ public sealed unsafe class Plugin : IDalamudPlugin
         {
             snapshot.TryRefresh();
             var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
-            Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}; Entries={EntryCount}; Ordered={OrderedCount}", friendListSetupCount, snapshot.Entries.Count, ordered.Length);
+            if (snapshot.Entries.Count != lastDiagnosticsEntryCount || ordered.Length != lastDiagnosticsOrderedCount)
+            {
+                lastDiagnosticsEntryCount = snapshot.Entries.Count;
+                lastDiagnosticsOrderedCount = ordered.Length;
+                Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}; Entries={EntryCount}; Ordered={OrderedCount}", friendListSetupCount, snapshot.Entries.Count, ordered.Length);
+            }
         }
     }
 
@@ -217,6 +224,14 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ref var units = ref stage->RaptureAtkUnitManager->AtkUnitManager.AllLoadedUnitsList;
         var entries = units.Entries;
         var count = Math.Min((int)units.Count, entries.Length);
+        var popupAddresses = new HashSet<nint>();
+        foreach (var popupName in new[] { "ContextMenu", "SelectYesno", "SelectString", "SelectIconString", "TextInput" })
+        {
+            var popup = GameGui.GetAddonByName(popupName);
+            if (popup != null && popup.Address != nint.Zero)
+                popupAddresses.Add(popup.Address);
+        }
+
         var overlayMax = overlayPosition + overlaySize;
         var bestArea = 0f;
         Vector2 bestMin = default;
@@ -225,7 +240,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         for (var index = 0; index < count; index++)
         {
             var unit = entries[index].Value;
-            if (unit == null || !unit->IsVisible || unit->Id == friendListAddonId)
+            if (unit == null || !unit->IsVisible || unit->Id == friendListAddonId || !popupAddresses.Contains((nint)unit))
                 continue;
 
             var root = unit->RootNode;
