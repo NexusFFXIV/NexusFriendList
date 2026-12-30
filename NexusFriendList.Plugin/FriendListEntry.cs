@@ -1,0 +1,30 @@
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
+
+namespace NexusFriendList;
+
+public enum FriendRelationshipState
+{
+    Confirmed,
+    PendingApproval,
+    Unknown,
+}
+
+public enum LocalBlockState
+{
+    None,
+    Account,
+    Character,
+}
+
+public sealed record FriendListEntry(
+    ulong ContentId,
+    ulong AccountId,
+    ushort CurrentWorld,
+    ushort HomeWorld,
+    InfoProxyCommonList.CharacterData.OnlineStatus OnlineStatus,
+    uint ExtraFlags,
+    FriendRelationshipState Relationship,
+    LocalBlockState LocalBlock)
+{
+    public bool IsOtherWorld => CurrentWorld != HomeWorld;
+}

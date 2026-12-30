@@ -18,6 +18,7 @@
     <AssemblyName>NexusFriendList</AssemblyName>
     <RootNamespace>NexusFriendList</RootNamespace>
     <NoWarn>CS1591;MSB3277</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RepositoryUrl>https://github.com/NexusFFXIV/NexusFriendList</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
