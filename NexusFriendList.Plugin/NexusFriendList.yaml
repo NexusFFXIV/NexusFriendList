@@ -1,0 +1,25 @@
+name: NexusFriendList
+author: nxships
+punchline: Make the native FFXIV friend list easier to organize.
+repo_url: https://github.com/NexusFFXIV/NexusFriendList
+icon_url: https://raw.githubusercontent.com/NexusFFXIV/NexusFriendList/main/NexusFriendList.Plugin/images/icon.png
+category_tags:
+    - Social
+    - Utility
+description: |-
+    NexusFriendList enhances the native FINAL FANTASY XIV friend list without replacing it with a separate window.
+
+    Pin favorites, organize friends into local groups, sort by the information that matters to you, and see clear local friendship and block-status indicators.
+
+    The plugin is local-first. It does not use an external server and never claims to know a remote account state when the game does not expose one.
+tags:
+    - friends
+    - friend-list
+    - social
+    - groups
+    - favorites
+    - nexus
+accepts_feedback: true
+feedback_message: |-
+    Please report bugs and feature requests at:
+    https://github.com/NexusFFXIV/NexusFriendList/issues/new/choose
