@@ -4,6 +4,7 @@ using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Component.GUI;
 using System.Numerics;
 
 namespace NexusFriendList;
@@ -14,11 +15,12 @@ namespace NexusFriendList;
 /// through AddonLifecycle and disappears with the native addon; no replacement
 /// social window or external service is created.
 /// </summary>
-public sealed class Plugin : IDalamudPlugin
+public sealed unsafe class Plugin : IDalamudPlugin
 {
     [PluginService] private static IPluginLog Log { get; set; } = null!;
     [PluginService] private static IAddonLifecycle AddonLifecycle { get; set; } = null!;
     [PluginService] private static IDalamudPluginInterface PluginInterface { get; set; } = null!;
+    [PluginService] private static IGameGui GameGui { get; set; } = null!;
 
     private bool enabled = true;
     private bool showDiagnostics;
@@ -62,23 +64,37 @@ public sealed class Plugin : IDalamudPlugin
         if (!enabled)
             return;
 
-        ImGui.SetNextWindowPos(new Vector2(0, 0), ImGuiCond.Always);
+        var friendList = GameGui.GetAddonByName("FriendList");
+        if (friendList == null || friendList.Address == nint.Zero)
+            return;
+
+        var addon = (AtkUnitBase*)friendList.Address;
+        if (!addon->IsVisible)
+            return;
+
+        var position = new Vector2(addon->X + 16, addon->Y + 16);
+        if (addon->RootNode != null)
+            position = new Vector2(addon->RootNode->ScreenX + 16, addon->RootNode->ScreenY + 16);
+
+        if (!snapshot.TryRefresh())
+            return;
+
+        var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
+        ImGui.SetNextWindowPos(position, ImGuiCond.Always);
         ImGui.SetNextWindowSize(new Vector2(0, 0), ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 6));
-        ImGui.Begin("##NexusFriendListOverlay", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoBackground);
+        ImGui.Begin("##NexusFriendListOverlay", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoBackground);
         ImGui.TextColored(new Vector4(0.98f, 0.82f, 0.35f, 1f), "NexusFriendList");
         ImGui.SameLine();
-        ImGui.TextDisabled("local enhancement active");
+        ImGui.TextDisabled($"{ordered.Length} friends");
+        ImGui.SameLine();
+        ImGui.TextDisabled($"{settings.Favorites.Count} favorites");
         ImGui.End();
         ImGui.PopStyleVar();
 
         if (showDiagnostics)
         {
-            if (snapshot.TryRefresh())
-            {
-                var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
-                Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}; Entries={EntryCount}; Ordered={OrderedCount}", friendListSetupCount, snapshot.Entries.Count, ordered.Length);
-            }
+            Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}; Entries={EntryCount}; Ordered={OrderedCount}", friendListSetupCount, snapshot.Entries.Count, ordered.Length);
         }
     }
 
