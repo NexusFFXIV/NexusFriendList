@@ -111,52 +111,66 @@ public sealed unsafe class Plugin : IDalamudPlugin
         var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoBackground;
         ImGui.Begin("##NexusFriendListCustomList", flags);
         ImGui.BeginChild("##NexusFriendListRows", new Vector2(-1, -1), false, ImGuiWindowFlags.NoBackground);
-        string? currentGroup = null;
-        foreach (var entry in ordered)
+        if (ImGui.BeginTable("##NexusFriendListTable", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
         {
-            var group = settings.Groups.TryGetValue(entry.ContentId, out var configuredGroup) && !string.IsNullOrWhiteSpace(configuredGroup)
-                ? configuredGroup
-                : "Ungrouped";
-            if (!string.Equals(currentGroup, group, StringComparison.Ordinal))
-            {
-                if (currentGroup is not null)
-                    ImGui.Spacing();
-                ImGui.TextDisabled($"— {group} —");
-                currentGroup = group;
-            }
+            ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch, 2.6f);
+            ImGui.TableSetupColumn("Klasse", ImGuiTableColumnFlags.WidthFixed, 64f);
+            ImGui.TableSetupColumn("Ort", ImGuiTableColumnFlags.WidthFixed, 78f);
+            ImGui.TableSetupColumn("FG", ImGuiTableColumnFlags.WidthFixed, 64f);
+            ImGui.TableSetupColumn("Sprache", ImGuiTableColumnFlags.WidthFixed, 86f);
+            ImGui.TableHeadersRow();
 
-            var favorite = settings.Favorites.Contains(entry.ContentId);
-            var online = entry.OnlineStatus.HasFlag(InfoProxyCommonList.CharacterData.OnlineStatus.Online);
-            ImGui.PushID((int)(entry.ContentId & 0x7fffffff));
-            ImGui.PushStyleColor(ImGuiCol.Text, online ? new Vector4(0.95f, 0.95f, 0.95f, 1f) : new Vector4(0.55f, 0.55f, 0.55f, 1f));
-            if (ImGui.SmallButton(favorite ? "★" : "☆"))
+            string? currentGroup = null;
+            foreach (var entry in ordered)
             {
-                settings.ToggleFavorite(entry.ContentId);
-                PluginInterface.SavePluginConfig(settings);
-            }
-            ImGui.SameLine();
-            var relationship = entry.Relationship switch
-            {
-                FriendRelationshipState.Confirmed => "🤝",
-                FriendRelationshipState.PendingApproval => "…",
-                _ => "?",
-            };
-            ImGui.TextDisabled(relationship);
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip($"Relationship: {entry.Relationship}");
-            ImGui.SameLine();
-            ImGui.Text(entry.Name);
-            ImGui.SameLine(260);
-            ImGui.TextDisabled($"{entry.CurrentWorld}");
-            if (entry.LocalBlock != LocalBlockState.None)
-            {
+                var group = settings.Groups.TryGetValue(entry.ContentId, out var configuredGroup) && !string.IsNullOrWhiteSpace(configuredGroup)
+                    ? configuredGroup
+                    : "Ungrouped";
+                if (!string.Equals(currentGroup, group, StringComparison.Ordinal))
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextDisabled($"— {group} —");
+                    ImGui.TableNextColumn();
+                    ImGui.TableNextColumn();
+                    ImGui.TableNextColumn();
+                    ImGui.TableNextColumn();
+                    currentGroup = group;
+                }
+
+                var favorite = settings.Favorites.Contains(entry.ContentId);
+                var online = entry.OnlineStatus.HasFlag(InfoProxyCommonList.CharacterData.OnlineStatus.Online);
+                ImGui.TableNextRow();
+                ImGui.PushID((int)(entry.ContentId & 0x7fffffff));
+                ImGui.TableNextColumn();
+                ImGui.PushStyleColor(ImGuiCol.Text, online ? new Vector4(0.95f, 0.95f, 0.95f, 1f) : new Vector4(0.55f, 0.55f, 0.55f, 1f));
+                if (ImGui.SmallButton(favorite ? "★" : "☆"))
+                {
+                    settings.ToggleFavorite(entry.ContentId);
+                    PluginInterface.SavePluginConfig(settings);
+                }
                 ImGui.SameLine();
-                ImGui.TextColored(new Vector4(1f, 0.45f, 0.35f, 1f), entry.LocalBlock == LocalBlockState.Account ? "A" : "C");
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip($"Locally blocked: {entry.LocalBlock}");
+                var relationship = entry.Relationship switch
+                {
+                    FriendRelationshipState.Confirmed => "🤝",
+                    FriendRelationshipState.PendingApproval => "…",
+                    _ => "?",
+                };
+                ImGui.TextDisabled(relationship);
+                ImGui.SameLine();
+                ImGui.Text(entry.Name);
+                ImGui.TableNextColumn();
+                ImGui.TextDisabled(entry.Job == 0 ? "—" : entry.Job.ToString());
+                ImGui.TableNextColumn();
+                ImGui.TextDisabled(entry.CurrentWorld.ToString());
+                ImGui.TableNextColumn();
+                ImGui.TextDisabled("—");
+                ImGui.TableNextColumn();
+                ImGui.TextDisabled(entry.Languages == InfoProxyCommonList.CharacterData.LanguageMask.None ? "—" : entry.Languages.ToString());
+                ImGui.PopStyleColor();
+                ImGui.PopID();
             }
-            ImGui.PopStyleColor();
-            ImGui.PopID();
+            ImGui.EndTable();
         }
         ImGui.EndChild();
         ImGui.End();
