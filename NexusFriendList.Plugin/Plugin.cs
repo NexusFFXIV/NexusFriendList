@@ -71,20 +71,27 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (!enabled)
             return;
 
+        if (showDiagnostics)
+        {
+            snapshot.TryRefresh();
+            var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
+            Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}; Entries={EntryCount}; Ordered={OrderedCount}", friendListSetupCount, snapshot.Entries.Count, ordered.Length);
+        }
+    }
+
+    private void DrawFriendListOverlay()
+    {
         var friendList = GameGui.GetAddonByName("FriendList");
         if (friendList == null || friendList.Address == nint.Zero)
             return;
 
         var addon = (AtkUnitBase*)friendList.Address;
-        if (!addon->IsVisible)
+        if (!addon->IsVisible || !snapshot.TryRefresh())
             return;
 
         var position = new Vector2(addon->X + 16, addon->Y + 16);
         if (addon->RootNode != null)
             position = new Vector2(addon->RootNode->ScreenX + 16, addon->RootNode->ScreenY + 16);
-
-        if (!snapshot.TryRefresh())
-            return;
 
         var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
         ImGui.SetNextWindowPos(position, ImGuiCond.Always);
@@ -100,11 +107,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.PopStyleVar();
 
         DrawFavoriteMarkers(friendList.Address);
-
-        if (showDiagnostics)
-        {
-            Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}; Entries={EntryCount}; Ordered={OrderedCount}", friendListSetupCount, snapshot.Entries.Count, ordered.Length);
-        }
     }
 
     private void DrawFavoriteMarkers(nint address)
@@ -177,6 +179,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     private void DrawUi()
     {
+        if (enabled)
+            DrawFriendListOverlay();
+
         if (!showConfig)
             return;
 
