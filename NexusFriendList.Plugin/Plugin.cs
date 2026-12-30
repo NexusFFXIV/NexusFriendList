@@ -36,6 +36,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private int friendListSetupCount;
     private int lastDiagnosticsEntryCount = -1;
     private int lastDiagnosticsOrderedCount = -1;
+    private string lastClipDiagnostics = string.Empty;
     private readonly FriendListSnapshotService snapshot;
     private readonly FriendListSettings settings;
     private AtkComponentNode* hiddenListNode;
@@ -229,8 +230,23 @@ public sealed unsafe class Plugin : IDalamudPlugin
         // Use the canonical loaded-unit list and the addon's own DepthLayer.
         // This also covers the auxiliary lists used by context menus and
         // transient windows; enumerating only the 13 depth lists misses them.
-        var units = stage->RaptureAtkUnitManager->AtkUnitManager.AllLoadedUnitsList.Entries;
+        var unitManager = &stage->RaptureAtkUnitManager->AtkUnitManager;
+        var units = unitManager->AllLoadedUnitsList.Entries;
         uint friendLayer = uint.MaxValue;
+        var friendOrder = -1;
+        for (var listIndex = 0; listIndex < 18; listIndex++)
+        {
+            var list = (&unitManager->DepthLayerOneList)[listIndex];
+            var listEntries = list.Entries;
+            var listCount = Math.Min((int)list.Count, listEntries.Length);
+            for (var index = 0; index < listCount; index++)
+            {
+                var unit = listEntries[index].Value;
+                if (unit != null && unit->Id == friendListAddonId)
+                    friendOrder = listIndex * 1000 + index;
+            }
+        }
+
         for (var index = 0; index < units.Length; index++)
         {
             var unit = units[index].Value;
@@ -244,10 +260,31 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (friendLayer == uint.MaxValue)
             return false;
 
+        var clipDiagnostics = new System.Text.StringBuilder();
         for (var index = 0; index < units.Length; index++)
         {
             var unit = units[index].Value;
-            if (unit == null || !unit->IsVisible || unit->Id == friendListAddonId || unit->DepthLayer <= friendLayer)
+            if (unit == null || !unit->IsVisible || unit->Id == friendListAddonId)
+                continue;
+
+            var candidateOrder = -1;
+            for (var listIndex = 0; listIndex < 18 && candidateOrder < 0; listIndex++)
+            {
+                var list = (&unitManager->DepthLayerOneList)[listIndex];
+                var listEntries = list.Entries;
+                var listCount = Math.Min((int)list.Count, listEntries.Length);
+                for (var entryIndex = 0; entryIndex < listCount; entryIndex++)
+                {
+                    if (listEntries[entryIndex].Value == unit)
+                    {
+                        candidateOrder = listIndex * 1000 + entryIndex;
+                        break;
+                    }
+                }
+            }
+
+            if (unit->DepthLayer < friendLayer ||
+                unit->DepthLayer == friendLayer && candidateOrder <= friendOrder)
                 continue;
 
             var root = unit->RootNode;
@@ -267,11 +304,23 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 continue;
 
             var area = (intersectionMax.X - intersectionMin.X) * (intersectionMax.Y - intersectionMin.Y);
+            if (showDiagnostics)
+                clipDiagnostics.Append($"{unit->NameString}[D{unit->DepthLayer}]@{nativeMin.X:0},{nativeMin.Y:0} {root->Width}x{root->Height};");
             if (area > bestArea)
             {
                 bestArea = area;
                 bestMin = intersectionMin;
                 bestMax = intersectionMax;
+            }
+        }
+
+        if (showDiagnostics)
+        {
+            var diagnosticText = $"Friend[D{friendLayer},O{friendOrder}] candidates={clipDiagnostics}";
+            if (diagnosticText != lastClipDiagnostics)
+            {
+                lastClipDiagnostics = diagnosticText;
+                Log.Debug("Native clipping scan: {Details}", diagnosticText);
             }
         }
 
