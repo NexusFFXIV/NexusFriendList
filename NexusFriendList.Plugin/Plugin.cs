@@ -36,7 +36,8 @@ public sealed class Plugin : IDalamudPlugin
         enabled = settings.OverlayEnabled;
         showDiagnostics = settings.DiagnosticsEnabled;
         snapshot = new FriendListSnapshotService(Log);
-        Log.Information("NexusFriendList loaded. Native Friend List overlay registered.");
+        var version = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "unknown";
+        Log.Information("NexusFriendList loaded. Version={Version}. Native Friend List overlay registered.", version);
     }
 
     public void Dispose()
