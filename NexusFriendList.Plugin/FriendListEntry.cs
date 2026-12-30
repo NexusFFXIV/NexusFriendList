@@ -18,6 +18,7 @@ public enum LocalBlockState
 
 public sealed record FriendListEntry(
     ulong ContentId,
+    string Name,
     ulong AccountId,
     ushort CurrentWorld,
     ushort HomeWorld,

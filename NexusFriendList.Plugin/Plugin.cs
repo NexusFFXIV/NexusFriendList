@@ -30,6 +30,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private int friendListSetupCount;
     private readonly FriendListSnapshotService snapshot;
     private readonly FriendListSettings settings;
+    private AtkComponentNode* hiddenListNode;
 
     public Plugin()
     {
@@ -52,6 +53,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfig;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleConfig;
         PluginInterface.UiBuilder.Draw -= DrawUi;
+        RestoreNativeList();
         AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, "FriendList", OnFriendListPostSetup);
         AddonLifecycle.UnregisterListener(AddonEvent.PostDraw, "FriendList", OnFriendListPostDraw);
         AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, "FriendList", OnFriendListPreFinalize);
@@ -89,12 +91,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (!addon->IsVisible || !snapshot.TryRefresh())
             return;
 
-        DrawFavoriteMarkers(friendList.Address);
-    }
-
-    private void DrawFavoriteMarkers(nint address)
-    {
-        var social = (AddonSocial*)address;
+        var social = (AddonSocial*)friendList.Address;
         if (!social->IsFullyLoaded())
             return;
 
@@ -102,59 +99,52 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (listNode == null || listNode->Component == null)
             return;
 
-        var list = (AtkComponentList*)listNode->Component;
-        var proxy = InfoProxyFriendList.Instance();
-        if (proxy == null)
-            return;
+        hiddenListNode = listNode;
+        hiddenListNode->NodeFlags &= ~NodeFlags.Visible;
 
-        foreach (var nodeId in Enumerable.Range(41001, 17).Prepend(4))
+        var position = new Vector2(listNode->ScreenX, listNode->ScreenY);
+        var size = new Vector2(Math.Max(listNode->Width, (ushort)560), Math.Max(listNode->Height, (ushort)320));
+        var ordered = FriendListOrganizer.Order(snapshot.Entries, settings).ToArray();
+
+        ImGui.SetNextWindowPos(position, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(size, ImGuiCond.Always);
+        var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoBackground;
+        ImGui.Begin("##NexusFriendListCustomList", flags);
+        ImGui.BeginChild("##NexusFriendListRows", new Vector2(-1, -1), false, ImGuiWindowFlags.NoBackground);
+        foreach (var entry in ordered)
         {
-            var rendererNode = (AtkComponentNode*)list->UldManager.SearchNodeById((uint)nodeId);
-            if (rendererNode == null || rendererNode->Component == null)
-                continue;
-
-            var renderer = (AtkComponentListItemRenderer*)rendererNode->Component;
-            var entry = proxy->GetEntry((uint)renderer->ListItemIndex);
-            if (entry == null)
-                continue;
-
-            var textNode = GetVisibleNameNode(renderer);
-            if (textNode == null)
-                continue;
-
-            var favorite = settings.Favorites.Contains(entry->ContentId);
-            ImGui.SetNextWindowPos(new Vector2(textNode->ScreenX - 26, textNode->ScreenY - 2), ImGuiCond.Always);
-            ImGui.SetNextWindowSize(new Vector2(24, 24), ImGuiCond.Always);
-            var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoNav;
-            ImGui.Begin($"##NexusFriendListFavoriteMarker{entry->ContentId}", flags);
-            ImGui.PushStyleColor(ImGuiCol.Text, favorite ? new Vector4(1f, 0.82f, 0.2f, 1f) : new Vector4(0.95f, 0.95f, 0.95f, 1f));
-            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0f, 0f, 0f, 0.15f));
+            var favorite = settings.Favorites.Contains(entry.ContentId);
+            var online = entry.OnlineStatus.HasFlag(InfoProxyCommonList.CharacterData.OnlineStatus.Online);
+            ImGui.PushID((int)(entry.ContentId & 0x7fffffff));
+            ImGui.PushStyleColor(ImGuiCol.Text, online ? new Vector4(0.95f, 0.95f, 0.95f, 1f) : new Vector4(0.55f, 0.55f, 0.55f, 1f));
             if (ImGui.SmallButton(favorite ? "★" : "☆"))
             {
-                settings.ToggleFavorite(entry->ContentId);
+                settings.ToggleFavorite(entry.ContentId);
                 PluginInterface.SavePluginConfig(settings);
             }
-
-            ImGui.PopStyleColor(2);
-
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(favorite ? "Remove from favorites" : "Pin as favorite");
-            ImGui.End();
+            ImGui.SameLine();
+            ImGui.Text(entry.Name);
+            ImGui.SameLine(260);
+            ImGui.TextDisabled($"{entry.CurrentWorld}");
+            ImGui.PopStyleColor();
+            ImGui.PopID();
         }
+        ImGui.EndChild();
+        ImGui.End();
     }
 
-    private static AtkTextNode* GetVisibleNameNode(AtkComponentListItemRenderer* renderer)
+    private void RestoreNativeList()
     {
-        var first = renderer->GetTextNodeById(10);
-        if (first != null && (first->NodeFlags & NodeFlags.Visible) != 0)
-            return first;
-
-        var second = renderer->GetTextNodeById(8);
-        return second != null && (second->NodeFlags & NodeFlags.Visible) != 0 ? second : null;
+        if (hiddenListNode != null)
+        {
+            hiddenListNode->NodeFlags |= NodeFlags.Visible;
+            hiddenListNode = null;
+        }
     }
 
     private void OnFriendListPreFinalize(AddonEvent type, AddonArgs args)
     {
+        RestoreNativeList();
         if (showDiagnostics)
             Log.Debug("FriendList finalized.");
     }
@@ -168,6 +158,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     {
         if (enabled)
             DrawFriendListOverlay();
+        else
+            RestoreNativeList();
 
         if (!showConfig)
             return;

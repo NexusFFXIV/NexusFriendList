@@ -1,5 +1,6 @@
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
+using System.Runtime.InteropServices;
 
 namespace NexusFriendList;
 
@@ -28,18 +29,22 @@ public sealed unsafe class FriendListSnapshotService
         {
             entries.Clear();
             var blacklist = InfoProxyBlacklist.Instance();
-            foreach (var character in proxy->CharDataSpan)
+            for (var index = 0; index < proxy->CharDataSpan.Length; index++)
             {
-                var relationship = (character.ExtraFlags & 0x40) != 0
+                var character = proxy->GetEntry((uint)index);
+                if (character == null)
+                    continue;
+
+                var relationship = (character->ExtraFlags & 0x40) != 0
                     ? FriendRelationshipState.PendingApproval
-                    : (character.ExtraFlags & 0x10) != 0
+                    : (character->ExtraFlags & 0x10) != 0
                         ? FriendRelationshipState.Confirmed
                         : FriendRelationshipState.Unknown;
 
                 var localBlock = LocalBlockState.None;
                 if (blacklist is not null)
                 {
-                    localBlock = blacklist->GetBlockResultType(character.AccountId, character.ContentId) switch
+                    localBlock = blacklist->GetBlockResultType(character->AccountId, character->ContentId) switch
                     {
                         InfoProxyBlacklist.BlockResultType.BlockedByAccountId => LocalBlockState.Account,
                         InfoProxyBlacklist.BlockResultType.BlockedByContentId => LocalBlockState.Character,
@@ -47,13 +52,14 @@ public sealed unsafe class FriendListSnapshotService
                     };
                 }
 
-                entries[character.ContentId] = new FriendListEntry(
-                    character.ContentId,
-                    character.AccountId,
-                    character.CurrentWorld,
-                    character.HomeWorld,
-                    character.State,
-                    character.ExtraFlags,
+                entries[character->ContentId] = new FriendListEntry(
+                    character->ContentId,
+                    ReadName(character),
+                    character->AccountId,
+                    character->CurrentWorld,
+                    character->HomeWorld,
+                    character->State,
+                    character->ExtraFlags,
                     relationship,
                     localBlock);
             }
@@ -71,5 +77,11 @@ public sealed unsafe class FriendListSnapshotService
 
             return false;
         }
+    }
+
+    private static string ReadName(InfoProxyCommonList.CharacterData* character)
+    {
+        var value = Marshal.PtrToStringUTF8((nint)character + 0x32, 32)?.TrimEnd('\0', ' ');
+        return string.IsNullOrWhiteSpace(value) ? $"#{character->ContentId:X}" : value;
     }
 }
