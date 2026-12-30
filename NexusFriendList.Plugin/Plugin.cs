@@ -23,6 +23,7 @@ public sealed class Plugin : IDalamudPlugin
     private bool enabled = true;
     private bool showDiagnostics;
     private int friendListSetupCount;
+    private readonly FriendListSnapshotService snapshot;
 
     public Plugin()
     {
@@ -30,6 +31,7 @@ public sealed class Plugin : IDalamudPlugin
         AddonLifecycle.RegisterListener(AddonEvent.PostDraw, "FriendList", OnFriendListPostDraw);
         AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, "FriendList", OnFriendListPreFinalize);
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfig;
+        snapshot = new FriendListSnapshotService(Log);
         Log.Information("NexusFriendList loaded. Native Friend List overlay registered.");
     }
 
@@ -63,7 +65,10 @@ public sealed class Plugin : IDalamudPlugin
         ImGui.PopStyleVar();
 
         if (showDiagnostics)
-            Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}", friendListSetupCount);
+        {
+            if (snapshot.TryRefresh())
+                Log.Debug("FriendList PostDraw observed. SetupCount={SetupCount}; Entries={EntryCount}", friendListSetupCount, snapshot.Entries.Count);
+        }
     }
 
     private void OnFriendListPreFinalize(AddonEvent type, AddonArgs args)
