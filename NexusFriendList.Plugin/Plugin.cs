@@ -103,8 +103,10 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (listNode == null || listNode->Component == null)
             return;
 
+        // Keep the native node visible and hit-testable. Our ImGui table is
+        // drawn over it, while the native node still receives right-clicks
+        // and opens the standard Friend List context menu.
         hiddenListNode = listNode;
-        hiddenListNode->NodeFlags &= ~NodeFlags.Visible;
 
         var position = new Vector2(listNode->ScreenX, listNode->ScreenY - 30);
         var size = new Vector2(Math.Max(listNode->Width, (ushort)560), Math.Max(listNode->Height, (ushort)320) + 30);
@@ -260,11 +262,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     private void RestoreNativeList()
     {
-        if (hiddenListNode != null)
-        {
-            hiddenListNode->NodeFlags |= NodeFlags.Visible;
-            hiddenListNode = null;
-        }
+        hiddenListNode = null;
     }
 
     private void OnFriendListPreFinalize(AddonEvent type, AddonArgs args)
