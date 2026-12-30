@@ -42,6 +42,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         showDiagnostics = settings.DiagnosticsEnabled;
         snapshot = new FriendListSnapshotService(Log);
         PluginInterface.UiBuilder.Draw += DrawUi;
+        PluginInterface.UiBuilder.OpenMainUi += ToggleConfig;
         var version = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "unknown";
         Log.Information("NexusFriendList loaded. Version={Version}. Native Friend List overlay registered.", version);
     }
@@ -49,6 +50,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     public void Dispose()
     {
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfig;
+        PluginInterface.UiBuilder.OpenMainUi -= ToggleConfig;
         PluginInterface.UiBuilder.Draw -= DrawUi;
         AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, "FriendList", OnFriendListPostSetup);
         AddonLifecycle.UnregisterListener(AddonEvent.PostDraw, "FriendList", OnFriendListPostDraw);
