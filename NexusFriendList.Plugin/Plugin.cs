@@ -141,7 +141,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.PushStyleColor(ImGuiCol.TableRowBgAlt, new Vector4(0.19f, 0.20f, 0.21f, 1f));
         ImGui.Begin("##NexusFriendListCustomList", flags);
         ImGui.BeginChild("##NexusFriendListRows", new Vector2(-1, -1), false, ImGuiWindowFlags.NoBackground);
-        if (ImGui.BeginTable("##NexusFriendListTable", 6,
+        if (ImGui.BeginTable("##NexusFriendListTable", 5,
                 ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV |
                 ImGuiTableFlags.Resizable | ImGuiTableFlags.Reorderable |
                 ImGuiTableFlags.Hideable | ImGuiTableFlags.ScrollY |
@@ -165,7 +165,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
                     ImGui.TextDisabled($"— {group} —");
-                    ImGui.TableNextColumn();
                     ImGui.TableNextColumn();
                     ImGui.TableNextColumn();
                     ImGui.TableNextColumn();
@@ -222,6 +221,10 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 ImGui.TableNextColumn();
                 var jobCellMin = ImGui.GetCursorScreenPos();
                 DrawJob(entry.Job);
+                ImGui.SameLine(0, 4);
+                ImGui.TextDisabled("??");
+                ImGui.SameLine(0, 4);
+                DrawGrandCompany(entry.GrandCompany);
                 DrawCellTooltip(jobCellMin, GetJobName(entry.Job));
                 ImGui.TableNextColumn();
                 var locationCellMin = ImGui.GetCursorScreenPos();
@@ -235,10 +238,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 DrawCellTooltip(freeCompanyCellMin, string.IsNullOrWhiteSpace(entry.FreeCompanyTag)
                     ? "Keine Freie Gesellschaft angegeben"
                     : $"Freie Gesellschaft: {freeCompany}");
-                ImGui.TableNextColumn();
-                var grandCompanyCellMin = ImGui.GetCursorScreenPos();
-                DrawGrandCompany(entry.GrandCompany);
-                DrawCellTooltip(grandCompanyCellMin, GetGrandCompanyName(entry.GrandCompany));
                 ImGui.TableNextColumn();
                 var languageCellMin = ImGui.GetCursorScreenPos();
                 DrawLanguages(entry.Languages);
@@ -413,7 +412,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.TableSetupColumn("Klasse", ImGuiTableColumnFlags.WidthFixed, settings.JobColumnWidth);
         ImGui.TableSetupColumn("Ort", ImGuiTableColumnFlags.WidthFixed, settings.LocationColumnWidth);
         ImGui.TableSetupColumn("FG", ImGuiTableColumnFlags.WidthFixed, settings.FreeCompanyColumnWidth);
-        ImGui.TableSetupColumn("GC", ImGuiTableColumnFlags.WidthFixed, settings.GrandCompanyColumnWidth);
         ImGui.TableSetupColumn("Sprache", ImGuiTableColumnFlags.WidthFixed, settings.LanguageColumnWidth);
     }
 
@@ -441,7 +439,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
             ImGui.SameLine(0, 3);
         }
 
-        ImGui.TextDisabled(job.Value.Abbreviation.ExtractText());
+        if (icon is null || icon.Handle == 0)
+            ImGui.TextDisabled(job.Value.Abbreviation.ExtractText());
     }
 
     private static string GetJobName(byte jobId)
