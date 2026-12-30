@@ -221,45 +221,61 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (stage == null || stage->RaptureAtkUnitManager == null)
             return false;
 
-        ref var units = ref stage->RaptureAtkUnitManager->AtkUnitManager.AllLoadedUnitsList;
-        var entries = units.Entries;
-        var count = Math.Min((int)units.Count, entries.Length);
-        var popupAddresses = new HashSet<nint>();
-        foreach (var popupName in new[] { "ContextMenu", "SelectYesno", "SelectString", "SelectIconString", "TextInput" })
-        {
-            var popup = GameGui.GetAddonByName(popupName);
-            if (popup != null && popup.Address != nint.Zero)
-                popupAddresses.Add(popup.Address);
-        }
-
         var overlayMax = overlayPosition + overlaySize;
         var bestArea = 0f;
         Vector2 bestMin = default;
         Vector2 bestMax = default;
 
-        for (var index = 0; index < count; index++)
+        // Only inspect layers above FriendList. AllLoadedUnitsList also
+        // contains ordinary HUD/background nodes, which must not clip us.
+        var layers = &stage->RaptureAtkUnitManager->AtkUnitManager.DepthLayerOneList;
+        var friendLayer = -1;
+        for (var layer = 0; layer < 13 && friendLayer < 0; layer++)
         {
-            var unit = entries[index].Value;
-            if (unit == null || !unit->IsVisible || unit->Id == friendListAddonId || !popupAddresses.Contains((nint)unit))
-                continue;
-
-            var root = unit->RootNode;
-            if (root == null || !root->IsVisible())
-                continue;
-
-            var nativeMin = new Vector2(root->ScreenX, root->ScreenY);
-            var nativeMax = nativeMin + new Vector2(root->Width, root->Height);
-            var intersectionMin = Vector2.Max(overlayPosition, nativeMin);
-            var intersectionMax = Vector2.Min(overlayMax, nativeMax);
-            if (intersectionMax.X <= intersectionMin.X || intersectionMax.Y <= intersectionMin.Y)
-                continue;
-
-            var area = (intersectionMax.X - intersectionMin.X) * (intersectionMax.Y - intersectionMin.Y);
-            if (area > bestArea)
+            var layerEntries = layers[layer].Entries;
+            var layerCount = Math.Min((int)layers[layer].Count, layerEntries.Length);
+            for (var index = 0; index < layerCount; index++)
             {
-                bestArea = area;
-                bestMin = intersectionMin;
-                bestMax = intersectionMax;
+                var unit = layerEntries[index].Value;
+                if (unit != null && unit->Id == friendListAddonId)
+                {
+                    friendLayer = layer;
+                    break;
+                }
+            }
+        }
+
+        if (friendLayer < 0)
+            return false;
+
+        for (var layer = friendLayer + 1; layer < 13; layer++)
+        {
+            var layerEntries = layers[layer].Entries;
+            var layerCount = Math.Min((int)layers[layer].Count, layerEntries.Length);
+            for (var index = 0; index < layerCount; index++)
+            {
+                var unit = layerEntries[index].Value;
+                if (unit == null || !unit->IsVisible || unit->Id == friendListAddonId)
+                    continue;
+
+                var root = unit->RootNode;
+                if (root == null || !root->IsVisible())
+                    continue;
+
+                var nativeMin = new Vector2(root->ScreenX, root->ScreenY);
+                var nativeMax = nativeMin + new Vector2(root->Width, root->Height);
+                var intersectionMin = Vector2.Max(overlayPosition, nativeMin);
+                var intersectionMax = Vector2.Min(overlayMax, nativeMax);
+                if (intersectionMax.X <= intersectionMin.X || intersectionMax.Y <= intersectionMin.Y)
+                    continue;
+
+                var area = (intersectionMax.X - intersectionMin.X) * (intersectionMax.Y - intersectionMin.Y);
+                if (area > bestArea)
+                {
+                    bestArea = area;
+                    bestMin = intersectionMin;
+                    bestMax = intersectionMax;
+                }
             }
         }
 
@@ -396,7 +412,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
             context->TargetHomeWorldId = (short)character->HomeWorld;
             context->OwnerAddon = ownerAddonId;
             context->SetPosition((int)ImGui.GetMousePos().X, (int)ImGui.GetMousePos().Y);
-            context->OpenContextMenu(true, true);
+            context->OpenContextMenuForAddon(ownerAddonId, true);
             return;
         }
     }
