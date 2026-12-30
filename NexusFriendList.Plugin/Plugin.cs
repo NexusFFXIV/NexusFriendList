@@ -122,10 +122,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (proxy == null)
             return;
 
-        ImGui.SetNextWindowPos(Vector2.Zero, ImGuiCond.Always);
-        ImGui.SetNextWindowSize(ImGui.GetIO().DisplaySize, ImGuiCond.Always);
-        ImGui.Begin("##NexusFriendListFavoriteMarkers", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus);
-
         foreach (var nodeId in Enumerable.Range(41001, 17).Prepend(4))
         {
             var rendererNode = (AtkComponentNode*)list->UldManager.SearchNodeById((uint)nodeId);
@@ -141,9 +137,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
             if (textNode == null)
                 continue;
 
-            ImGui.SetCursorScreenPos(new Vector2(textNode->ScreenX - 24, textNode->ScreenY));
             var favorite = settings.Favorites.Contains(entry->ContentId);
-            ImGui.PushID((int)(entry->ContentId & 0x7fffffff));
+            ImGui.SetNextWindowPos(new Vector2(textNode->ScreenX - 26, textNode->ScreenY - 2), ImGuiCond.Always);
+            ImGui.SetNextWindowSize(new Vector2(24, 24), ImGuiCond.Always);
+            var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoNav;
+            ImGui.Begin($"##NexusFriendListFavoriteMarker{entry->ContentId}", flags);
             if (ImGui.SmallButton(favorite ? "★" : "☆"))
             {
                 settings.ToggleFavorite(entry->ContentId);
@@ -152,10 +150,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(favorite ? "Remove from favorites" : "Pin as favorite");
-            ImGui.PopID();
+            ImGui.End();
         }
-
-        ImGui.End();
     }
 
     private static AtkTextNode* GetVisibleNameNode(AtkComponentListItemRenderer* renderer)
