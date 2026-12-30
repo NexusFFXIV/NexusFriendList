@@ -262,6 +262,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 if (root == null || !root->IsVisible())
                     continue;
 
+                // Fullscreen HUD roots are not popups and would otherwise
+                // make the whole replacement list appear covered.
+                if (root->Width > 1400 || root->Height > 900)
+                    continue;
+
                 var nativeMin = new Vector2(root->ScreenX, root->ScreenY);
                 var nativeMax = nativeMin + new Vector2(root->Width, root->Height);
                 var intersectionMin = Vector2.Max(overlayPosition, nativeMin);
