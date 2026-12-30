@@ -176,7 +176,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 ImGui.TableNextColumn();
                 DrawJob(entry.Job);
                 ImGui.TableNextColumn();
-                ImGui.TextDisabled(GetLocationName(entry.Location));
+                ImGui.TextDisabled(GetLocationOrWorld(entry));
                 ImGui.TableNextColumn();
                 ImGui.TextDisabled("—");
                 ImGui.TableNextColumn();
@@ -227,13 +227,27 @@ public sealed unsafe class Plugin : IDalamudPlugin
         ImGui.TextDisabled(job.Value.Abbreviation.ExtractText());
     }
 
-    private static string GetLocationName(ushort locationId)
+    private static string GetLocationOrWorld(FriendListEntry entry)
     {
-        if (locationId == 0)
-            return "—";
+        if (entry.Location != 0)
+        {
+            var territory = DataManager.GetExcelSheet<TerritoryType>()?.GetRowOrDefault(entry.Location);
+            if (territory?.PlaceName.ValueNullable?.Name.ExtractText() is { Length: > 0 } name)
+                return name;
+        }
 
-        var territory = DataManager.GetExcelSheet<TerritoryType>()?.GetRowOrDefault(locationId);
-        return territory?.PlaceName.ValueNullable?.Name.ExtractText() is { Length: > 0 } name ? name : "—";
+        // Cross-world friends often have no territory until their details are
+        // selected in the native list. Their world is still available and is
+        // more useful than displaying the raw numeric ID or an empty cell.
+        var worldId = entry.CurrentWorld != 0 ? entry.CurrentWorld : entry.HomeWorld;
+        if (worldId != 0)
+        {
+            var world = DataManager.GetExcelSheet<World>()?.GetRowOrDefault(worldId);
+            if (world?.Name.ExtractText() is { Length: > 0 } worldName)
+                return worldName;
+        }
+
+        return "—";
     }
 
     private static void DrawLanguages(InfoProxyCommonList.CharacterData.LanguageMask languages)
