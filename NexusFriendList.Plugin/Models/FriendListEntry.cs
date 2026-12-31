@@ -1,6 +1,6 @@
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
-namespace NexusFriendList;
+namespace NexusFriendList.Models;
 
 public enum FriendRelationshipState
 {
@@ -33,4 +33,10 @@ public sealed record FriendListEntry(
     LocalBlockState LocalBlock)
 {
     public bool IsOtherWorld => CurrentWorld != HomeWorld;
+    internal bool HasKnownName => Name.Length > 0 && Name[0] != '#';
+    public ushort Level { get; init; }
+    public string? FreeCompanyName { get; init; }
+    public byte FreeCompanyGrandCompany { get; init; }
+    public uint StatusIconId { get; init; }
+    public string? StatusText { get; init; }
 }
